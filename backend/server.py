@@ -182,7 +182,7 @@ async def root():
 async def create_lead(body: LeadCreate, request: Request):
     if body.website:
         return {"ok": True}  # silently drop bots
-    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[-1].strip()
     if _rate_limited(ip):
         raise HTTPException(status_code=429, detail="Too many enquiries. Please try again later.")
     lead = Lead(id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc).isoformat(),

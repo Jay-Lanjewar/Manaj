@@ -1,0 +1,35 @@
+{
+  "summary": "Final focused test of Manaj/CERGAZ site. Backend: 17/17 pytest pass (lead create/validation/honeypot/rate-limit 429, admin RBAC 401/403/200, PATCH status+notes append, stats, q/status/source filters, regex-safe search, CSV export, demoted user denied). Frontend: all 6 public pages load with chatbot; Enquire Now prefills product; contact form shows enquiry-success; chatbot Request-a-quote flow ends with success and lead stored as source Chatbot; admin ticket sign-in shows dashboard, filters/search, lead dialog status change + note, stats update, CSV download; member sees admin-access-denied; sign-out redirects to /sign-in; mobile menu works at 390px. One mobile overflow bug on /products fixed by me.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/leads", "issue": "Rate limiter keys on the first X-Forwarded-For value, which the client controls (verified: requests with rotating spoofed XFF each get a fresh 5/10min quota). Spam bots can bypass the limit. Prefer the last/ingress-appended hop or request.client plus XFF from trusted proxy only."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Products page (390px)", "issue": "Horizontal overflow (scrollWidth 500px) caused by min-w-[480px] spec table inside grid items without min-w-0. FIXED by adding min-w-0 to ProductBlock grid children; verified scrollWidth=390.", "selector": "[data-testid^=product-]", "priority": "MEDIUM (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin dashboard search", "issues": ["Search icon overlaps the placeholder first letter: .field (unlayered CSS, px-3) overrides Tailwind pl-9 on [data-testid=admin-search]. Move .field into @layer components or use !pl-9."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_leads_api.py", "/app/backend/tests/clerk_helpers.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Optional: harden rate-limit IP extraction against spoofed X-Forwarded-For",
+    "Optional: fix admin search input left padding so icon doesn't overlap placeholder"
+  ],
+  "critical_code_review_comments": [
+    "Admin.jsx exportCsv has no try/catch: a failed export (e.g. expired token) is an unhandled rejection with no toast.",
+    "LeadDialog clears the note textarea before PATCH resolves, so a failed note save loses the typed text.",
+    "Admin filters fire a GET /admin/leads on every search keystroke (no debounce) - fine at current scale.",
+    "_is_admin_email uses synchronous requests inside an async dependency (blocks event loop on first sign-in only) - minor."
+  ],
+  "updated_files": ["/app/frontend/src/pages/Products.jsx", "/app/backend/tests/test_leads_api.py", "/app/backend/tests/clerk_helpers.py", "/app/memory/test_credentials.md"],
+  "success_rate": {"backend": "100%", "frontend": "100% (after Products overflow fix)"},
+  "seed_data_creation": "Clerk users admin+clerk_test@example.com (admin) and member+clerk_test@example.com (member) with db.users roles env preview - kept. All test leads deleted by id (db.leads count back to 0).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run `cd /app/backend/tests && python -m pytest test_leads_api.py`. Tests send random X-Forwarded-For to avoid the 5/10min rate limit. Note: page.set_extra_http_headers in Playwright breaks Clerk JS loading (test artifact, not app bug). UI sign-in via ticket from clerk_helpers.py (/tmp/clerk_users.json)."
+}

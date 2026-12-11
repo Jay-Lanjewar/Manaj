@@ -32,13 +32,13 @@ const Specs = ({ p }) => (
 
 const ProductBlock = ({ p, i }) => (
   <article id={p.slug} className="scroll-mt-24 grid lg:grid-cols-2 gap-10 py-16 border-b border-slate-200" data-testid={`product-${p.slug}`}>
-    <div className={`${i % 2 ? "lg:order-2" : ""}`}>
+    <div className={`min-w-0 ${i % 2 ? "lg:order-2" : ""}`}>
       <div className="bg-white border border-slate-200 p-4 grid gap-3" style={{ gridTemplateColumns: p.image2 ? "2fr 1fr" : "1fr" }}>
         <img src={p.image} alt={p.name} className="w-full aspect-square object-contain" />
         {p.image2 && <img src={p.image2} alt={`${p.name} variant`} className="w-full aspect-square object-contain self-end border-l border-slate-100" />}
       </div>
     </div>
-    <div>
+    <div className="min-w-0">
       <p className="font-mono text-xs text-[var(--green)]">0{i + 1} — {p.category}</p>
       <h2 className="mt-2 text-4xl font-semibold text-[var(--navy)]">{p.name}</h2>
       <p className="mt-4 text-slate-700 leading-relaxed">{p.summary}</p>
