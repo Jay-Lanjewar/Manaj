@@ -110,10 +110,11 @@ class LeadCreate(BaseModel):
     industry: str = Field(default="", max_length=100)
     product_interest: str = Field(default="", max_length=150)
     message: str = Field(default="", max_length=3000)
+    gas_mixture: str = Field(default="", max_length=2000)
     source: Literal["Website", "Chatbot"] = "Website"
     website: str = ""  # honeypot
 
-    @field_validator("name", "company", "industry", "product_interest", "message", "phone")
+    @field_validator("name", "company", "industry", "product_interest", "message", "phone", "gas_mixture")
     @classmethod
     def strip(cls, v: str) -> str:
         return v.strip()
@@ -140,6 +141,7 @@ class Lead(BaseModel):
     industry: str = ""
     product_interest: str = ""
     message: str = ""
+    gas_mixture: str = ""
     source: str
     status: str = "New"
     notes: List[Note] = []
@@ -204,7 +206,7 @@ def _lead_query(q: str, status: str, source: str) -> dict:
         query["source"] = source
     if q:
         rx = {"$regex": re.escape(q), "$options": "i"}
-        query["$or"] = [{f: rx} for f in ["name", "company", "email", "phone", "industry", "product_interest", "message"]]
+        query["$or"] = [{f: rx} for f in ["name", "company", "email", "phone", "industry", "product_interest", "message", "gas_mixture"]]
     return query
 
 
@@ -237,11 +239,11 @@ async def export_leads(q: str = "", status: str = "", source: str = "", _: dict 
     docs = await db.leads.find(_lead_query(q, status, source), {"_id": 0}).sort("created_at", -1).to_list(10000)
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["Date", "Name", "Company", "Email", "Phone", "Industry", "Product Interest", "Enquiry", "Source", "Status", "Notes"])
+    w.writerow(["Date", "Name", "Company", "Email", "Phone", "Industry", "Product Interest", "Gas Mixture", "Enquiry", "Source", "Status", "Notes"])
     for d in docs:
         notes = " | ".join(n["text"] for n in d.get("notes", []))
         w.writerow([d["created_at"], d["name"], d.get("company", ""), d["email"], d.get("phone", ""), d.get("industry", ""),
-                    d.get("product_interest", ""), d.get("message", ""), d["source"], d.get("status", ""), notes])
+                    d.get("product_interest", ""), d.get("gas_mixture", ""), d.get("message", ""), d["source"], d.get("status", ""), notes])
     buf.seek(0)
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=manaj-leads.csv"})

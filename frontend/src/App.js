@@ -6,6 +6,7 @@ import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { Chatbot } from "@/components/site/Chatbot";
+import { WhatsAppButton } from "@/components/site/WhatsAppButton";
 import { Toaster } from "@/components/ui/sonner";
 import Home from "@/pages/Home";
 import About from "@/pages/About";
@@ -27,6 +28,7 @@ const PublicLayout = () => (
     <main><Outlet /></main>
     <Footer />
     <Chatbot />
+    <WhatsAppButton />
   </>
 );
 

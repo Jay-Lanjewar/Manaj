@@ -18,6 +18,7 @@ export const LeadDialog = ({ lead, onClose, onUpdate }) => {
         <div>
           <Row k="Company" v={lead.company} /><Row k="Email" v={lead.email} /><Row k="Phone" v={lead.phone} />
           <Row k="Industry" v={lead.industry} /><Row k="Product" v={lead.product_interest} />
+          {lead.gas_mixture && <div className="py-3 text-sm border-b border-slate-100"><p className="font-mono text-xs uppercase text-slate-500 mb-1">Gas mixture</p><p className="whitespace-pre-wrap" data-testid="lead-gas-mixture">{lead.gas_mixture.split(" | ").join("\n")}</p></div>}
           <Row k="Source" v={lead.source} /><Row k="Date" v={new Date(lead.created_at).toLocaleString()} />
           <div className="py-3 text-sm"><p className="font-mono text-xs uppercase text-slate-500 mb-1">Enquiry</p><p className="whitespace-pre-wrap" data-testid="lead-message">{lead.message || "—"}</p></div>
         </div>

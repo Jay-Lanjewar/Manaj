@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { INDUSTRIES, PRODUCT_NAMES } from "@/data/site";
 import { submitLead, errMsg } from "@/lib/api";
+import { GasMixBuilder } from "@/components/site/GasMixBuilder";
 
 const EMPTY = { name: "", company: "", email: "", phone: "", industry: "", product_interest: "", message: "", website: "" };
+const GAS_PRODUCTS = ["Calibration Gas Standards", "Disposable Calibration Gas Cylinders", "Custom Gas Mixtures"];
 
 const Field = ({ label, children }) => (
   <label className="block">
@@ -17,16 +19,21 @@ export const EnquiryForm = ({ defaultProduct = "" }) => {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  const [gasMix, setGasMix] = useState("");
+  const [resetKey, setResetKey] = useState(0);
+  const onGasChange = useCallback((v) => setGasMix(v), []);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const showBuilder = !f.product_interest || GAS_PRODUCTS.includes(f.product_interest);
 
   const submit = async (e) => {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      await submitLead({ ...f, source: "Website" });
+      await submitLead({ ...f, gas_mixture: showBuilder ? gasMix : "", source: "Website" });
       setDone(true);
       setF(EMPTY);
+      setResetKey((k) => k + 1);
     } catch (err) {
       setError(errMsg(err));
     } finally {
@@ -62,6 +69,7 @@ export const EnquiryForm = ({ defaultProduct = "" }) => {
           {PRODUCT_NAMES.map((p) => <option key={p}>{p}</option>)}
         </select>
       </Field>
+      {showBuilder && <div className="sm:col-span-2"><GasMixBuilder onChange={onGasChange} resetKey={resetKey} /></div>}
       <div className="sm:col-span-2">
         <Field label="Enquiry details *"><textarea required minLength={5} rows={5} className="field" value={f.message} onChange={set("message")} placeholder="Gas mixture, concentration, cylinder size, quantity, application…" data-testid="enquiry-message" /></Field>
       </div>

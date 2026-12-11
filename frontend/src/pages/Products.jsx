@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Check } from "lucide-react";
-import { CERGAZ_LOGO, PRODUCTS } from "@/data/site";
+import { Check, Download } from "lucide-react";
+import { BROCHURE_URL, CERGAZ_LOGO, PRODUCTS } from "@/data/site";
 import { PageHero } from "@/components/site/PageHero";
 
 const Specs = ({ p }) => (
@@ -61,6 +61,12 @@ export default function Products() {
       <PageHero eyebrow="CERGAZ — A brand of Manaj Advanced Materials LLP" title="Calibration Gas & Gas-Handling Solutions">
         <img src={CERGAZ_LOGO} alt="CERGAZ" className="h-10 bg-white px-3 py-1 mb-5" />
         Calibration gas standards and a comprehensive range of gas-handling products — cylinders, regulators and sampling cylinders.
+        <div className="mt-8">
+          <a href={BROCHURE_URL} download="CERGAZ-Brochure.pdf" data-testid="brochure-download-btn"
+            className="inline-flex items-center gap-2 bg-[var(--green)] hover:bg-[#4b9a39] text-white font-semibold px-6 py-3 transition-colors">
+            <Download size={18} /> Download CERGAZ Brochure (PDF)
+          </a>
+        </div>
       </PageHero>
       <nav className="sticky top-20 z-30 bg-white border-b border-slate-200 overflow-x-auto">
         <div className="max-w-7xl mx-auto px-5 lg:px-8 flex gap-6 text-xs font-mono uppercase whitespace-nowrap py-3">

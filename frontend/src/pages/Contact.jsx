@@ -1,8 +1,11 @@
 import { useSearchParams } from "react-router-dom";
 import { Mail, Phone, MapPin } from "lucide-react";
-import { CONTACT } from "@/data/site";
+import { CONTACT, whatsappLink } from "@/data/site";
 import { PageHero } from "@/components/site/PageHero";
 import { EnquiryForm } from "@/components/site/EnquiryForm";
+import { WaIcon } from "@/components/site/WhatsAppButton";
+
+const MAP_SRC = `https://maps.google.com/maps?q=${encodeURIComponent("Shenolikar Industrial Estate, Bhare, Mulshi, Pune 412115")}&z=14&output=embed`;
 
 export default function Contact() {
   const [params] = useSearchParams();
@@ -15,12 +18,21 @@ export default function Contact() {
         <div className="space-y-6">
           <h2 className="text-3xl font-semibold text-[var(--navy)]">Manaj Advanced Materials LLP</h2>
           <p className="text-sm text-slate-600">Home of the CERGAZ brand.</p>
+          <p className="flex gap-3 text-slate-700" data-testid="contact-address"><MapPin className="text-[var(--green)] shrink-0" size={20} />{CONTACT.address}</p>
+          <a href={CONTACT.phoneHref} className="flex gap-3 items-center text-slate-700 hover:text-[var(--navy)]" data-testid="contact-phone"><Phone className="text-[var(--green)]" size={20} />{CONTACT.phone}</a>
           <a href={`mailto:${CONTACT.email}`} className="flex gap-3 items-center text-slate-700 hover:text-[var(--navy)]" data-testid="contact-email"><Mail className="text-[var(--green)]" size={20} />{CONTACT.email}</a>
-          {CONTACT.phone && <p className="flex gap-3 items-center text-slate-700"><Phone className="text-[var(--green)]" size={20} />{CONTACT.phone}</p>}
-          {CONTACT.address && <p className="flex gap-3 text-slate-700"><MapPin className="text-[var(--green)] shrink-0" size={20} />{CONTACT.address}</p>}
+          <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" data-testid="contact-whatsapp"
+            className="inline-flex items-center gap-2 bg-[#25D366] hover:bg-[#1fb857] text-white font-semibold px-5 py-3 transition-colors">
+            <WaIcon /> Chat on WhatsApp
+          </a>
         </div>
         <div className="lg:col-span-2">
           <EnquiryForm defaultProduct={params.get("product") || ""} />
+        </div>
+      </section>
+      <section className="max-w-7xl mx-auto px-5 lg:px-8 pb-20">
+        <div className="border border-slate-200 bg-white p-2">
+          <iframe title="Manaj Advanced Materials location" src={MAP_SRC} className="w-full h-[380px] border-0" loading="lazy" referrerPolicy="no-referrer-when-downgrade" data-testid="contact-map" />
         </div>
       </section>
     </>

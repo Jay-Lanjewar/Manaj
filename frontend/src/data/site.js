@@ -4,9 +4,23 @@ export const CERGAZ_LOGO = "https://customer-assets-rejwkqb3.emergentagent.net/j
 // Edit contact details here
 export const CONTACT = {
   email: "manish@manaj.in",
-  phone: "",
-  address: "",
+  phone: "+91 79771 54291",
+  phoneHref: "tel:+917977154291",
+  whatsapp: "917977154291",
+  address: "Shed No-1, Plot No-3, Gat No-409, Shenolikar Industrial Estate, Village Bhare, Tal-Mulshi, District-Pune-412115",
 };
+
+export const BROCHURE_URL = "/CERGAZ-Brochure.pdf";
+export const whatsappLink = (text = "Hello Manaj, I have an enquiry about CERGAZ products.") =>
+  `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(text)}`;
+
+export const GAS_COMPONENTS = [
+  "H2S", "CO", "CO2", "O2", "CH4 (Methane)", "i-C4 (Isobutane)", "C3H8 (Propane)", "H2", "SO2", "NO", "NO2",
+  "NH3", "Cl2", "C2H6 (Ethane)", "n-C4 (Butane)", "Benzene", "Toluene", "Ethanol", "VOC (specify)", "Other (specify)",
+];
+export const GAS_UNITS = ["ppm", "ppb", "% vol", "% LEL", "mol %"];
+export const BALANCE_GASES = ["N2 (Nitrogen)", "Air", "Ar (Argon)", "He (Helium)", "H2 (Hydrogen)", "CH4 (Methane)"];
+export const CYLINDER_OPTIONS = ["17L disposable", "34L disposable", "58L disposable", "60L disposable", "112L disposable", "118L disposable", "120L disposable", "Refillable cylinder", "Not sure"];
 
 export const TAGLINE = "Precision Engineered. Safety Assured.";
 
