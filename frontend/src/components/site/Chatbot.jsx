@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare, X, Send } from "lucide-react";
-import { INDUSTRIES, PRODUCTS, PRODUCT_NAMES } from "@/data/site";
+import { INDUSTRIES, PRODUCTS, PRODUCT_NAMES, GAS_PRODUCTS } from "@/data/site";
 import { submitLead, errMsg } from "@/lib/api";
+import { MIX_ASK, mixReply } from "@/components/site/chatMix";
 
 const MENU = ["View CERGAZ products", "About Manaj", "What is CERGAZ?", "Request a quote"];
 const ABOUT = "Manaj Advanced Materials LLP is a specialty gas and gas-handling solutions company founded by highly experienced industry professionals. We combine in-house manufacturing with established manufacturing partnerships to deliver application-specific solutions.";
@@ -13,8 +14,11 @@ const STEPS = [
   { key: "email", ask: "What is your email address?" },
   { key: "phone", ask: "Your phone number? (type '-' to skip)" },
   { key: "industry", ask: "Which industry are you in?", options: [...INDUSTRIES, "Other"] },
-  { key: "message", ask: "Please describe your requirement (gas mixture, quantity, application…)." },
+  { key: "product_interest", ask: "Which product are you interested in?", options: PRODUCT_NAMES },
+  { key: "message", ask: "Please describe your requirement (application, quantity, any other details)." },
 ];
+const MSG = STEPS.length - 1;
+const wantsMix = (p) => !p || GAS_PRODUCTS.includes(p) || p === "Other / Not sure";
 
 const validate = (key, v) => {
   if (key === "name" && v.length < 2) return "Please enter your name.";
@@ -38,6 +42,7 @@ export const Chatbot = () => {
   const [options, setOptions] = useState(MENU);
   const [step, setStep] = useState(-1);
   const [lead, setLead] = useState({});
+  const [mix, setMix] = useState(null);
   const [input, setInput] = useState("");
   const endRef = useRef(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, open]);
@@ -46,8 +51,21 @@ export const Chatbot = () => {
 
   const startLead = (product = "") => {
     setLead({ product_interest: product });
+    setMix(null);
     setStep(0);
     bot(`Great${product ? ` — I'll note your interest in ${product}` : ""}. ${STEPS[0].ask}`);
+  };
+
+  const advance = (data, i) => {
+    if (STEPS[i].key === "product_interest" && data.product_interest) i += 1;
+    setLead(data);
+    setStep(i);
+    if (i === MSG && !data.mixAsked && wantsMix(data.product_interest)) {
+      setLead({ ...data, mixAsked: true });
+      setMix({ stage: "ask" });
+      return bot(MIX_ASK.text, MIX_ASK.opts);
+    }
+    bot(STEPS[i].ask, STEPS[i].options || []);
   };
 
   const showProduct = (p) => bot(`${p.name}: ${p.summary}`, [`Get a quote for ${p.name}`, "View CERGAZ products", "Main menu"]);
@@ -55,7 +73,8 @@ export const Chatbot = () => {
   const finish = async (data) => {
     bot("Submitting your enquiry…");
     try {
-      await submitLead({ ...data, source: "Chatbot" });
+      const { mixAsked, ...payload } = data;
+      await submitLead({ ...payload, source: "Chatbot" });
       setStep(-1);
       bot(`Thank you, ${data.name}! Your enquiry has been submitted successfully. The Manaj team will contact you at ${data.email} shortly.`, ["Main menu"]);
     } catch (e) {
@@ -69,16 +88,21 @@ export const Chatbot = () => {
     if (!text) return;
     setMsgs((m) => [...m, { from: "user", text }]);
     setInput("");
+    if (mix) {
+      const r = mixReply(mix, text);
+      setMix(r.mix);
+      if (r.mix) return bot(r.text, r.opts);
+      setLead({ ...lead, gas_mixture: r.gas });
+      return bot(r.gas ? `Mixture noted: ${r.gas}. ${STEPS[MSG].ask}` : STEPS[MSG].ask);
+    }
     if (step >= 0) {
       const s = STEPS[step];
       const v = text === "-" ? "" : text;
       const err = validate(s.key, v);
       if (err) return bot(err, s.options || []);
       const next = { ...lead, [s.key]: v };
-      setLead(next);
-      if (step === STEPS.length - 1) return finish(next);
-      setStep(step + 1);
-      return bot(STEPS[step + 1].ask, STEPS[step + 1].options || []);
+      if (step === MSG) { setLead(next); return finish(next); }
+      return advance(next, step + 1);
     }
     if (text === "Main menu") return bot("What would you like to know?", MENU);
     if (text.startsWith("Get a quote for ")) return startLead(text.replace("Get a quote for ", ""));

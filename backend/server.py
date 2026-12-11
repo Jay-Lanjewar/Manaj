@@ -27,8 +27,15 @@ load_dotenv(ROOT_DIR / '.env')
 
 try:  # launched as `backend.server` (the default)
     from backend.clerk_auth import clerk_router, require_user
+    from backend.notifier import notify_new_lead
+    from backend.quote_pdf import build_quote_pdf
 except ModuleNotFoundError:  # launched from inside backend/ as `server`
     from clerk_auth import clerk_router, require_user
+    from notifier import notify_new_lead
+    from quote_pdf import build_quote_pdf
+
+from datetime import timedelta
+from fastapi.responses import Response
 
 client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
@@ -40,8 +47,13 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("status", ASCENDING)], name="status"),
         IndexModel([("source", ASCENDING)], name="source"),
     ],
+    "quotes": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("lead_id", ASCENDING), ("created_at", DESCENDING)], name="lead_created"),
+    ],
     "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
 }
+_bg_tasks: set = set()
 
 
 async def ensure_indexes() -> None:
@@ -190,6 +202,9 @@ async def create_lead(body: LeadCreate, request: Request):
     lead = Lead(id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc).isoformat(),
                 **body.model_dump(exclude={"website"}))
     await db.leads.insert_one(lead.model_dump())
+    task = asyncio.create_task(notify_new_lead(lead.model_dump()))
+    _bg_tasks.add(task)
+    task.add_done_callback(_bg_tasks.discard)
     return {"ok": True, "id": lead.id}
 
 
@@ -247,6 +262,73 @@ async def export_leads(q: str = "", status: str = "", source: str = "", _: dict 
     buf.seek(0)
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=manaj-leads.csv"})
+
+
+# ---------- Quotations ----------
+class QuoteItem(BaseModel):
+    description: str = Field(min_length=1, max_length=500)
+    hsn: str = Field(default="", max_length=20)
+    qty: float = Field(gt=0, le=1_000_000)
+    unit: str = Field(default="Nos", max_length=20)
+    rate: float = Field(ge=0, le=100_000_000)
+
+
+class QuoteCreate(BaseModel):
+    items: List[QuoteItem] = Field(min_length=1, max_length=50)
+    gst_percent: float = Field(default=18, ge=0, le=28)
+    gst_mode: Literal["CGST+SGST", "IGST"] = "CGST+SGST"
+    validity_days: int = Field(default=30, ge=1, le=365)
+    payment_terms: str = Field(default="", max_length=500)
+    delivery_terms: str = Field(default="", max_length=500)
+    reference: str = Field(default="", max_length=200)
+    gstin: str = Field(default="", max_length=20)
+    notes: str = Field(default="", max_length=2000)
+
+
+def _fy(d: datetime) -> str:
+    start = d.year if d.month >= 4 else d.year - 1
+    return f"{start}-{str(start + 1)[-2:]}"
+
+
+@api_router.post("/admin/leads/{lead_id}/quotes")
+async def create_quote(lead_id: str, body: QuoteCreate, _: dict = Depends(require_admin)):
+    lead = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not lead:
+        raise HTTPException(status_code=404, detail="Not found")
+    now = datetime.now(timezone.utc)
+    fy = _fy(now)
+    seq = (await db.counters.find_one_and_update({"_id": f"quote-{fy}"}, {"$inc": {"seq": 1}}, upsert=True,
+                                                 return_document=ReturnDocument.AFTER))["seq"]
+    items = [i.model_dump() for i in body.items]
+    subtotal = round(sum(i["qty"] * i["rate"] for i in items), 2)
+    gst_amount = round(subtotal * body.gst_percent / 100, 2)
+    quote = {
+        "id": str(uuid.uuid4()), "number": f"MAM/Q/{fy}/{seq:04d}", "lead_id": lead_id,
+        "customer": {k: lead.get(k, "") for k in ("name", "company", "email", "phone")},
+        "items": items, "subtotal": subtotal, "gst_percent": body.gst_percent, "gst_mode": body.gst_mode,
+        "gst_amount": gst_amount, "total": round(subtotal + gst_amount, 2),
+        "date": now.strftime("%d-%m-%Y"), "valid_until": (now + timedelta(days=body.validity_days)).strftime("%d-%m-%Y"),
+        "validity": f"{body.validity_days} days from the date of quotation",
+        **body.model_dump(include={"payment_terms", "delivery_terms", "reference", "gstin", "notes"}),
+        "created_at": now.isoformat(),
+    }
+    await db.quotes.insert_one(dict(quote))
+    return quote
+
+
+@api_router.get("/admin/leads/{lead_id}/quotes")
+async def list_quotes(lead_id: str, _: dict = Depends(require_admin)):
+    return await db.quotes.find({"lead_id": lead_id}, {"_id": 0}).sort("created_at", -1).to_list(100)
+
+
+@api_router.get("/admin/quotes/{quote_id}/pdf")
+async def quote_pdf(quote_id: str, _: dict = Depends(require_admin)):
+    q = await db.quotes.find_one({"id": quote_id}, {"_id": 0})
+    if not q:
+        raise HTTPException(status_code=404, detail="Not found")
+    pdf = await asyncio.to_thread(build_quote_pdf, q)
+    fname = q["number"].replace("/", "-") + ".pdf"
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": f"attachment; filename={fname}"})
 
 
 app.include_router(api_router)

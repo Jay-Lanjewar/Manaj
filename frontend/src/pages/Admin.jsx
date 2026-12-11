@@ -107,7 +107,7 @@ const Dashboard = () => {
           </tbody>
         </table>
       </div>
-      <LeadDialog lead={selected} onClose={() => setSelected(null)} onUpdate={update} />
+      <LeadDialog lead={selected} onClose={() => setSelected(null)} onUpdate={update} auth={auth} />
     </div>
   );
 };

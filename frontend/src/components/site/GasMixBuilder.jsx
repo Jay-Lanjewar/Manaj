@@ -4,7 +4,7 @@ import { BALANCE_GASES, CYLINDER_OPTIONS, GAS_COMPONENTS, GAS_UNITS } from "@/da
 
 const NEW_ROW = () => ({ name: "", custom: "", value: "", unit: "ppm" });
 
-const format = (rows, balance, cylinder, qty) => {
+export const formatMix = (rows, balance, cylinder, qty) => {
   const comps = rows.filter((r) => r.name && r.value)
     .map((r) => `${r.name.includes("specify") ? r.custom || r.name : r.name}: ${r.value} ${r.unit}`);
   if (!comps.length) return "";
@@ -33,7 +33,7 @@ export const GasMixBuilder = ({ onChange, resetKey }) => {
   const [qty, setQty] = useState("");
 
   useEffect(() => { setRows([NEW_ROW()]); setCylinder(""); setQty(""); }, [resetKey]);
-  useEffect(() => { onChange(format(rows, balance, cylinder, qty)); }, [rows, balance, cylinder, qty, onChange]);
+  useEffect(() => { onChange(formatMix(rows, balance, cylinder, qty)); }, [rows, balance, cylinder, qty, onChange]);
 
   const update = (i, patch) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const remove = (i) => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [NEW_ROW()]);

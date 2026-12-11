@@ -1,11 +1,10 @@
 import { useCallback, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { INDUSTRIES, PRODUCT_NAMES } from "@/data/site";
+import { INDUSTRIES, PRODUCT_NAMES, GAS_PRODUCTS } from "@/data/site";
 import { submitLead, errMsg } from "@/lib/api";
 import { GasMixBuilder } from "@/components/site/GasMixBuilder";
 
 const EMPTY = { name: "", company: "", email: "", phone: "", industry: "", product_interest: "", message: "", website: "" };
-const GAS_PRODUCTS = ["Calibration Gas Standards", "Disposable Calibration Gas Cylinders", "Custom Gas Mixtures"];
 
 const Field = ({ label, children }) => (
   <label className="block">

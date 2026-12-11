@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, ShieldCheck, Crosshair, Factory, Wrench } from "lucide-react";
-import { CERGAZ_LOGO, INDUSTRIES, PRODUCTS, TAGLINE } from "@/data/site";
+import { CERGAZ_LOGO, PRODUCTS, TAGLINE } from "@/data/site";
+import { TrustSection } from "@/components/site/TrustSection";
 
 const PILLARS = [
   [Crosshair, "Technical Precision", "Calibration gas standards and regulators built to application-specific requirements."],
@@ -70,18 +71,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="bg-white border-y border-slate-200 py-20">
-        <div className="max-w-7xl mx-auto px-5 lg:px-8 grid lg:grid-cols-3 gap-10">
-          <div>
-            <p className="eyebrow">Industries Served</p>
-            <h2 className="mt-3 text-4xl font-semibold text-[var(--navy)]">Gas standards for a safer, cleaner, more efficient world</h2>
-            <Link to="/industries" className="mt-6 inline-flex items-center gap-1 text-[var(--navy)] font-medium">All industries <ArrowRight size={16} /></Link>
-          </div>
-          <div className="lg:col-span-2 flex flex-wrap gap-3 content-start">
-            {INDUSTRIES.map((i) => <span key={i} className="border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:border-[var(--green)] hover:text-[var(--navy)] transition-colors">{i}</span>)}
-          </div>
-        </div>
-      </section>
+      <TrustSection />
 
       <section className="max-w-7xl mx-auto px-5 lg:px-8 py-20">
         <div className="bg-[var(--navy)] text-white p-10 lg:p-14 flex flex-col lg:flex-row lg:items-center justify-between gap-6">

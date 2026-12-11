@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LeadQuotes } from "@/components/admin/LeadQuotes";
 
 const Row = ({ k, v }) => (
   <div className="grid grid-cols-3 gap-2 py-1.5 border-b border-slate-100 text-sm">
@@ -7,7 +8,7 @@ const Row = ({ k, v }) => (
   </div>
 );
 
-export const LeadDialog = ({ lead, onClose, onUpdate }) => {
+export const LeadDialog = ({ lead, onClose, onUpdate, auth }) => {
   const [note, setNote] = useState("");
   useEffect(() => { setNote(""); }, [lead?.id]);
   if (!lead) return null;
@@ -35,6 +36,7 @@ export const LeadDialog = ({ lead, onClose, onUpdate }) => {
           <textarea className="field" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add an internal note…" data-testid="lead-note-input" />
           <button disabled={!note.trim()} onClick={() => { onUpdate(lead.id, { note }); setNote(""); }} className="mt-2 bg-[var(--navy)] text-white px-5 py-2 text-sm disabled:opacity-50" data-testid="lead-note-save">Add Note</button>
         </div>
+        <LeadQuotes lead={lead} auth={auth} />
       </DialogContent>
     </Dialog>
   );

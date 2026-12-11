@@ -137,3 +137,4 @@ export const PRODUCTS = [
 ];
 
 export const PRODUCT_NAMES = [...PRODUCTS.map((p) => p.name), "Custom Gas Mixtures", "Other / Not sure"];
+export const GAS_PRODUCTS = ["Calibration Gas Standards", "Disposable Calibration Gas Cylinders", "Custom Gas Mixtures"];

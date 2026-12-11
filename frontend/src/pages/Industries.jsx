@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
-import { Flame, Factory, Fuel, FlaskConical, Leaf, Pill, HeartPulse, Car, Cpu, Zap, Plane, Microscope, Snowflake, UtensilsCrossed } from "lucide-react";
 import { INDUSTRIES } from "@/data/site";
+import { INDUSTRY_ICONS as ICONS } from "@/data/industryIcons";
 import { PageHero } from "@/components/site/PageHero";
-
-const ICONS = [Flame, Factory, Fuel, FlaskConical, Leaf, Pill, HeartPulse, Car, Cpu, Zap, Plane, Microscope, Snowflake, UtensilsCrossed];
 
 export default function Industries() {
   return (
