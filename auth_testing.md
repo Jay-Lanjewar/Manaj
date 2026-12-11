@@ -1,0 +1,1 @@
+See auth skill Clerk testing: create users via Clerk Backend API with CLERK_SECRET_KEY from backend env (never print it); set role in db.users with env 'preview'. Sign-in UI via sign_in_tokens ticket + window.Clerk.client.signIn.create({strategy:'ticket',ticket}) then Clerk.setActive. Bot protection blocks automated password sign-in: expected.

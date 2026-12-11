@@ -1,93 +1,254 @@
 import asyncio
-from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pymongo import ASCENDING, DESCENDING, IndexModel
+import csv
+import io
 import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+import re
+import time
 import uuid
+import logging
+from collections import defaultdict, deque
+from contextlib import suppress
 from datetime import datetime, timezone
+from pathlib import Path
+from typing import List, Literal, Optional
 
+import requests
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
+from pymongo.errors import DuplicateKeyError
+from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
+try:  # launched as `backend.server` (the default)
+    from backend.clerk_auth import clerk_router, require_user
+except ModuleNotFoundError:  # launched from inside backend/ as `server`
+    from clerk_auth import clerk_router, require_user
+
+client = AsyncIOMotorClient(os.environ['MONGO_URL'])
 db = client[os.environ['DB_NAME']]
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
 INDEXES: dict[str, list[IndexModel]] = {
-    "status_checks": [
+    "leads": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
+        IndexModel([("created_at", DESCENDING)], name="created_desc"),
+        IndexModel([("status", ASCENDING)], name="status"),
+        IndexModel([("source", ASCENDING)], name="source"),
     ],
+    "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
 }
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
+            except Exception as exc:
                 logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
-app = FastAPI()
 
-# Create a router with the /api prefix
+app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
+# ---------- Roles (Clerk) ----------
+ROLES = ["admin", "member"]
+DEFAULT_ROLE = "member"
+ENV = "live" if os.environ.get("CLERK_PUBLISHABLE_KEY", "").startswith("pk_live_") else "preview"
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+def effective_role(role) -> str:
+    return role if role in ROLES else DEFAULT_ROLE
 
-# Add your routes to the router instead of directly to app
+
+def _is_admin_email(user_id: str) -> bool:
+    admins = {e.strip().lower() for e in os.environ.get("ADMIN_EMAIL", "").split(",") if e.strip()}
+    r = requests.get(f"https://api.clerk.com/v1/users/{user_id}", timeout=10,
+                     headers={"Authorization": f"Bearer {os.environ['CLERK_SECRET_KEY']}", "User-Agent": "emergent-app"})
+    r.raise_for_status()
+    return any(e["email_address"].lower() in admins and (e.get("verification") or {}).get("status") == "verified"
+               for e in r.json()["email_addresses"])
+
+
+async def current_member(user: dict = Depends(require_user)) -> dict:
+    uid = user["user_id"]
+    member = await db.users.find_one({"user_id": uid}, {"_id": 0})
+    if member is None or not member.get("role"):
+        role = "admin" if _is_admin_email(uid) else DEFAULT_ROLE
+        await db.users.update_one({"user_id": uid, "role": {"$in": [None, ""]}}, {"$set": {"role": role}})
+        try:
+            member = await db.users.find_one_and_update({"user_id": uid}, {"$setOnInsert": {"user_id": uid, "role": role}},
+                                                        upsert=True, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+        except DuplicateKeyError:
+            member = await db.users.find_one({"user_id": uid}, {"_id": 0})
+    if member.get("env") != ENV:
+        await db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
+    return {**member, "env": ENV, "role": effective_role(member["role"])}
+
+
+async def require_admin(member: dict = Depends(current_member)) -> dict:
+    if member["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Not allowed")
+    return member
+
+
+# ---------- Models ----------
+STATUSES = ["New", "Contacted", "Converted", "Closed"]
+PHONE_RE = re.compile(r"^[0-9+()\-\s]{7,20}$")
+
+
+class LeadCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    company: str = Field(default="", max_length=150)
+    email: EmailStr
+    phone: str = Field(default="", max_length=20)
+    industry: str = Field(default="", max_length=100)
+    product_interest: str = Field(default="", max_length=150)
+    message: str = Field(default="", max_length=3000)
+    source: Literal["Website", "Chatbot"] = "Website"
+    website: str = ""  # honeypot
+
+    @field_validator("name", "company", "industry", "product_interest", "message", "phone")
+    @classmethod
+    def strip(cls, v: str) -> str:
+        return v.strip()
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, v: str) -> str:
+        if v and not PHONE_RE.match(v):
+            raise ValueError("Invalid phone number")
+        return v
+
+
+class Note(BaseModel):
+    text: str
+    at: str
+
+
+class Lead(BaseModel):
+    id: str
+    name: str
+    company: str = ""
+    email: str
+    phone: str = ""
+    industry: str = ""
+    product_interest: str = ""
+    message: str = ""
+    source: str
+    status: str = "New"
+    notes: List[Note] = []
+    created_at: str
+
+    @classmethod
+    def from_mongo(cls, doc: dict) -> "Lead":
+        doc = dict(doc)
+        doc.pop("_id", None)
+        return cls(**doc)
+
+
+class LeadUpdate(BaseModel):
+    status: Optional[Literal["New", "Contacted", "Converted", "Closed"]] = None
+    note: Optional[str] = Field(default=None, max_length=2000)
+
+
+# ---------- Spam protection: simple per-IP rate limit ----------
+_hits: dict[str, deque] = defaultdict(deque)
+RATE_LIMIT, RATE_WINDOW = 5, 600
+
+
+def _rate_limited(ip: str) -> bool:
+    now = time.time()
+    q = _hits[ip]
+    while q and now - q[0] > RATE_WINDOW:
+        q.popleft()
+    if len(q) >= RATE_LIMIT:
+        return True
+    q.append(now)
+    return False
+
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Manaj Advanced Materials API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.post("/leads")
+async def create_lead(body: LeadCreate, request: Request):
+    if body.website:
+        return {"ok": True}  # silently drop bots
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    if _rate_limited(ip):
+        raise HTTPException(status_code=429, detail="Too many enquiries. Please try again later.")
+    lead = Lead(id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc).isoformat(),
+                **body.model_dump(exclude={"website"}))
+    await db.leads.insert_one(lead.model_dump())
+    return {"ok": True, "id": lead.id}
 
-# Include the router in the main app
+
+@api_router.get("/me")
+async def me(member: dict = Depends(current_member)):
+    return {"role": member["role"]}
+
+
+def _lead_query(q: str, status: str, source: str) -> dict:
+    query: dict = {}
+    if status:
+        query["status"] = status
+    if source:
+        query["source"] = source
+    if q:
+        rx = {"$regex": re.escape(q), "$options": "i"}
+        query["$or"] = [{f: rx} for f in ["name", "company", "email", "phone", "industry", "product_interest", "message"]]
+    return query
+
+
+@api_router.get("/admin/leads")
+async def list_leads(q: str = "", status: str = "", source: str = "", _: dict = Depends(require_admin)):
+    docs = await db.leads.find(_lead_query(q, status, source), {"_id": 0}).sort("created_at", -1).to_list(2000)
+    counts = {s: await db.leads.count_documents({"status": s}) for s in STATUSES}
+    stats = {"total": await db.leads.count_documents({}), **{s.lower(): c for s, c in counts.items()}}
+    return {"leads": [Lead.from_mongo(d).model_dump() for d in docs], "stats": stats}
+
+
+@api_router.patch("/admin/leads/{lead_id}")
+async def update_lead(lead_id: str, body: LeadUpdate, _: dict = Depends(require_admin)):
+    update: dict = {}
+    if body.status:
+        update["$set"] = {"status": body.status}
+    if body.note and body.note.strip():
+        update["$push"] = {"notes": {"text": body.note.strip(), "at": datetime.now(timezone.utc).isoformat()}}
+    if not update:
+        raise HTTPException(status_code=400, detail="Nothing to update")
+    doc = await db.leads.find_one_and_update({"id": lead_id}, update, projection={"_id": 0},
+                                             return_document=ReturnDocument.AFTER)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Not found")
+    return Lead.from_mongo(doc).model_dump()
+
+
+@api_router.get("/admin/leads/export")
+async def export_leads(q: str = "", status: str = "", source: str = "", _: dict = Depends(require_admin)):
+    docs = await db.leads.find(_lead_query(q, status, source), {"_id": 0}).sort("created_at", -1).to_list(10000)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["Date", "Name", "Company", "Email", "Phone", "Industry", "Product Interest", "Enquiry", "Source", "Status", "Notes"])
+    for d in docs:
+        notes = " | ".join(n["text"] for n in d.get("notes", []))
+        w.writerow([d["created_at"], d["name"], d.get("company", ""), d["email"], d.get("phone", ""), d.get("industry", ""),
+                    d.get("product_interest", ""), d.get("message", ""), d["source"], d.get("status", ""), notes])
+    buf.seek(0)
+    return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=manaj-leads.csv"})
+
+
 app.include_router(api_router)
+app.include_router(clerk_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -97,20 +258,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
 
 @app.on_event("startup")
 async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()
