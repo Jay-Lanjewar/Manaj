@@ -1,12 +1,10 @@
 # Manaj / CERGAZ leads API regression tests: public lead capture, rate limit, honeypot, admin RBAC, admin lead ops, CSV export.
-import json
 import os
 import random
 import uuid
 
 import pytest
 import requests
-
 from clerk_helpers import get_or_create_user, mongo, set_role, token_for
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL") or open("/app/frontend/.env").read().split("REACT_APP_BACKEND_URL=")[1].split()[0]

@@ -1,0 +1,20 @@
+{
+  "summary": "Short, focused test of the iteration-2 features. Backend: new test_gas_mixture_brochure.py passes 4/4: gas_mixture saved and returned by the admin list, CSV has a 'Gas Mixture' column with the value, it defaults to empty for regulator products, values over 2000 chars get 422, and /CERGAZ-Brochure.pdf returns 200 application/pdf starting with %PDF. Frontend: /contact shows address, phone (tel:+917977154291), email, the WhatsApp button and the Google map iframe; the footer shows phone and address. Gas builder flow (H2S 25 ppm + Other(specify)->gas-custom-1 'TEST_Xylene' 10 % LEL, balance Air, 34L disposable, qty 3) reaches enquiry-success. The DB holds 'Components: H2S: 25 ppm; TEST_Xylene: 10 % LEL | Balance: Air | Cylinder: 34L disposable | Quantity: 3'. Choosing Fixed Flow Regulators hides the builder and saves gas_mixture as ''. The admin lead dialog shows lead-gas-mixture split onto separate lines. The brochure button links to /CERGAZ-Brochure.pdf with the download attribute. whatsapp-button is on /, /about, /products, /industries, /quality and /contact and not on /admin. Its href is https://wa.me/917977154291?text=... At 390px it sits at x=20 and the chatbot toggle at x=314, so they do not overlap, and there is no horizontal overflow. Chatbot quote regression works: a lead is saved with source Chatbot.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_gas_mixture_brochure.py", "/app/backend/tests/test_leads_api.py", "/app/test_reports/pytest/pytest_results_iter2.xml"],
+  "action_items": [
+    "Optional (test infra, not an app bug): the iteration-1 suite test_leads_api.py sends random X-Forwarded-For values to avoid the rate limit. Now that the limiter keys on the last XFF hop, which the ingress appends, every test shares one bucket. Running the full suite therefore hits 429: test_rate_limit_429 and TestAdmin.test_list_patch_filters_export fail when run together with other lead-creating tests. Consider making the rate limit configurable via env for tests, or keep restarting the backend between runs."
+  ],
+  "critical_code_review_comments": [
+    "GasMixBuilder: if the user fills components but leaves concentration empty, the row is silently dropped. If no row is complete, gas_mixture is '' even when balance, cylinder and quantity were chosen. Consider including balance/cylinder/qty on their own, or showing a hint.",
+    "GasMixBuilder uses the array index as the React key for rows. Removing a middle row works because the inputs are controlled, but stable ids would be safer.",
+    "The balance gas is not reset on resetKey (cylinder and qty are). This is minor and arguably intended."
+  ],
+  "updated_files": ["/app/backend/tests/test_gas_mixture_brochure.py"],
+  "success_rate": {"backend": "100% (new tests 4/4; old suite 2 failures are rate-limit test artifacts)", "frontend": "100%"},
+  "seed_data_creation": "None. All test leads (pytest + 3 UI leads TEST_Gas UI, TEST_Reg UI, TEST_Chat Bot) deleted by id; db.leads count back to 0. Clerk test users kept.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Rate limit is 5/IP/10min keyed on the last XFF hop. Run `sudo supervisorctl restart backend` before each batch of lead-creating tests and keep each batch at 5 leads or fewer. Run tests with `cd /app/backend/tests && python -m pytest test_gas_mixture_brochure.py`. The admin list response is {leads:[...], stats:{...}}. For UI admin sign-in, run `python clerk_helpers.py` to get a fresh ticket in /tmp/clerk_users.json."
+}
