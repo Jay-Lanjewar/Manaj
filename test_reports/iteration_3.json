@@ -1,0 +1,34 @@
+{
+  "summary": "Focused test of the iteration-3 features. All of them work. Backend: test_quotes_alerts.py passed 9/9. It covers: POST /api/leads returning 200 in under 5s with the lead saved; quote creation with number MAM/Q/2026-27/NNNN, sequential numbering and correct subtotal/GST/total for CGST+SGST 18% and IGST 12%; the quote list; the PDF (application/pdf, %PDF, filename from the quote number); 401 without a token and 403 for a member; 404 for an unknown lead or quote; 422 for empty items, qty 0 or below, GST over 28 and an unknown gst_mode. Email alert: the managed email now returns 202 Accepted, so credits have been topped up and it no longer fails with 402. Earlier log lines show the 402 path logged as warnings ('Email paused: insufficient_credits' and '_send_email_alert failed'), with no 500 and the lead still saved. Chatbot UI, with POST /api/leads intercepted and mocked so no real alert email went out: Request a quote -> name/company/email/phone(-)/industry -> product options = PRODUCT_NAMES -> Calibration Gas Standards -> mixture question with Yes/Skip -> H2S -> 'abc' shows the unit error -> '25 ppm' -> typed 'Xylene' + '10 % LEL' -> Done -> N2 -> 58L disposable -> qty 'x1' shows an error -> 5 -> message -> success. The payload had source Chatbot and gas_mixture 'Components: H2S: 25 ppm; Xylene: 10 % LEL | Balance: N2 (Nitrogen) | Cylinder: 58L disposable | Quantity: 5'. 'Get a quote for Fixed Flow Regulators' skips both the product step and the mixture question, and the payload has no gas_mixture. 'Get a quote for Calibration Gas Standards' skips the product step but asks the mixture question; Skip saves gas_mixture ''. Admin UI (signed in with a Clerk ticket as the test admin): opening the lead shows lead-quotes with 'No quotations yet'. quote-create-btn opens quote-editor, prefilled with 'Calibration Gas Standards — Components: ...'. The live total updated correctly (5x4500.50 + 2x1250 = 25,002.50, GST 4,500.45, total 29,502.95). quote-add-item works. quote-save downloaded MAM-Q-2026-27-0005.pdf, showed a toast, and added a quote-row; quote-download downloads it again. PDF content checked with pdftotext: customer, items, HSN, IGST line, amount in words, terms, signatory. Home trust-section: trust-facts and 14 trust-industry tiles; no client names; no horizontal overflow at 390px (2-column grid).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/admin/quotes/{id}/pdf (quote_pdf.py line 108)", "issue": "With CGST+SGST, each half is gst_amount/2 rounded separately, so the halves can be 1 paisa short of the GST total. Example: GST 4,500.45 printed as CGST 2,250.22 + SGST 2,250.22 = 4,500.44, while the Grand Total uses 4,500.45. Compute cgst = round(gst/2, 2) and sgst = gst_amount - cgst."},
+      {"endpoint": "POST /api/leads (notifier)", "issue": "Email credits are now active: every lead, including automated test leads, sends a real alert email to manish@manaj.in. This run's pytest suite created 3 leads, which sent 3 real emails (HTTP 202) before I noticed. Future test runs will keep emailing the owner unless alerts are skipped for test data (for example, names starting with TEST_ or a disable flag in the env)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin QuoteEditor", "issues": ["Item rows have no column headers, so it is unclear which field is HSN, Qty or Rate once they are filled in. The Unit field is not editable (always 'Nos'), which matters for items sold per kg or per set."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_quotes_alerts.py", "/app/backend/tests/iter3_seed.py", "/app/test_reports/pytest/pytest_results_iter3.xml"],
+  "action_items": [
+    "Fix the CGST/SGST split rounding in quote_pdf.py so the two halves add up to gst_amount exactly.",
+    "Consider skipping the owner alert for test leads (for example, names starting with TEST_ or an env flag). Live email credits mean every test lead emails manish@manaj.in.",
+    "Optional: add column labels and an editable Unit field to QuoteEditor."
+  ],
+  "critical_code_review_comments": [
+    "The quote counter (db.counters quote-2026-27) is shared and increments for test-created quotes. It is now at 5, so the owner's first real quote will be MAM/Q/2026-27/0006. If gap-free numbering matters, reset the counter before go-live; I did not touch it.",
+    "QuoteEditor.save: if onSave throws, setBusy(false) still runs because LeadQuotes.save catches internally. That is fine, but QuoteEditor depends on the parent catching errors.",
+    "LeadQuotes.download uses URL.createObjectURL without revokeObjectURL, a small memory leak per download."
+  ],
+  "updated_files": ["/app/backend/tests/iter3_seed.py"],
+  "success_rate": {"backend": "100% (9/9)", "frontend": "100%"},
+  "seed_data_creation": "One UI lead (TEST_Quote UI) was inserted directly in Mongo so it sent no email, and was deleted with its quote by id. Pytest leads and quotes were removed by fixtures. db.leads holds only the pre-existing 'Alert Check' lead (left alone); db.quotes is empty. Clerk test users kept.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Restart the backend before lead-creating tests (rate limit 5/IP/10min). WARNING: email alerts are live, so each POST /api/leads emails manish@manaj.in. Prefer `python iter3_seed.py` (direct DB insert; `del <id>` cleans up) for admin UI tests, and mock /api/leads in Playwright for chatbot tests. Admin UI sign-in: `python clerk_helpers.py`, then use the ticket from /tmp/clerk_users.json with Clerk.client.signIn.create on /sign-in."
+}

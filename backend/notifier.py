@@ -14,6 +14,7 @@ except ModuleNotFoundError:
 logger = logging.getLogger(__name__)
 OWNER_EMAIL = "manish@manaj.in"
 OWNER_WHATSAPP = "whatsapp:+917977154291"
+TEST_DOMAINS = {"example.com", "example.org", "example.net", "test.com"}  # automated test leads never alert the owner
 FIELDS = [("Name", "name"), ("Company", "company"), ("Email", "email"), ("Phone", "phone"), ("Industry", "industry"),
           ("Product interest", "product_interest"), ("Gas mixture", "gas_mixture"), ("Enquiry", "message"), ("Source", "source")]
 
@@ -70,6 +71,8 @@ async def _send_whatsapp_alert(lead: dict) -> None:
 
 
 async def notify_new_lead(lead: dict) -> None:
+    if lead["email"].lower().rsplit("@", 1)[-1] in TEST_DOMAINS:
+        return
     for fn in (_send_email_alert, _send_whatsapp_alert):
         try:
             await fn(lead)

@@ -105,7 +105,8 @@ def build_quote_pdf(q: dict) -> bytes:
     if q["gst_mode"] == "IGST":
         tot.append([f"IGST @ {g:g}%", inr(q["gst_amount"])])
     else:
-        tot += [[f"CGST @ {g / 2:g}%", inr(q["gst_amount"] / 2)], [f"SGST @ {g / 2:g}%", inr(q["gst_amount"] / 2)]]
+        cgst = round(q["gst_amount"] / 2, 2)
+        tot += [[f"CGST @ {g / 2:g}%", inr(cgst)], [f"SGST @ {g / 2:g}%", inr(q["gst_amount"] - cgst)]]
     tot.append(["Grand Total (INR)", inr(q["total"])])
     tt = Table([[_p(a, SRB if i == len(tot) - 1 else SR), _p(b, SRB if i == len(tot) - 1 else SR)] for i, (a, b) in enumerate(tot)],
                colWidths=[W * 0.2, W * 0.16])

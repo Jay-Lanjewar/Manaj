@@ -14,6 +14,8 @@ Professional B2B website for Manaj Advanced Materials LLP (company) showcasing i
 - /admin dashboard (admin-only server-side), status/notes, filters, CSV export
 - Tested: backend 17/17, frontend flows pass
 - Iteration 2: office phone/address in footer + Contact, Google map, WhatsApp floating button (917977154291), gas mixture builder (lead.gas_mixture, shown in admin & CSV), CERGAZ brochure PDF at /CERGAZ-Brochure.pdf (regenerate: python scripts/make_brochure.py)
+- Iteration 3: chatbot gas-mixture flow; new-lead email alert to manish@manaj.in (Emergent email; leads from example.com/test.com skipped); Twilio WhatsApp alert code (inert until keys); admin quotation builder + branded INR/GST PDF (quotes collection, MAM/Q/FY/NNNN numbering); Home trust section (industries + verified facts, no client names)
 
 ## Backlog
+- P1: WhatsApp alerts go live once Twilio keys are added (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM; optional TWILIO_CONTENT_SID approved template)
 - P2: Admin users page for adding more admins; email notification on new lead (if wanted)

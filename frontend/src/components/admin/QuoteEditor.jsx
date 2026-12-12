@@ -17,7 +17,8 @@ const ItemRow = ({ it, i, set, remove }) => (
     <textarea rows={2} className="field col-span-12 sm:col-span-5" placeholder="Description" value={it.description} onChange={(e) => set(i, { description: e.target.value })} data-testid={`quote-item-desc-${i}`} />
     <input className="field col-span-4 sm:col-span-2" placeholder="HSN" value={it.hsn} onChange={(e) => set(i, { hsn: e.target.value })} data-testid={`quote-item-hsn-${i}`} />
     <input className="field col-span-3 sm:col-span-1 !px-2" type="number" min="0" step="any" value={it.qty} onChange={(e) => set(i, { qty: e.target.value })} data-testid={`quote-item-qty-${i}`} />
-    <input className="field col-span-5 sm:col-span-3" type="number" min="0" step="any" placeholder="Rate (₹)" value={it.rate} onChange={(e) => set(i, { rate: e.target.value })} data-testid={`quote-item-rate-${i}`} />
+    <input className="field col-span-5 sm:col-span-1 !px-2" placeholder="Unit" value={it.unit} onChange={(e) => set(i, { unit: e.target.value })} data-testid={`quote-item-unit-${i}`} />
+    <input className="field col-span-12 sm:col-span-2" type="number" min="0" step="any" placeholder="Rate (₹)" value={it.rate} onChange={(e) => set(i, { rate: e.target.value })} data-testid={`quote-item-rate-${i}`} />
     <button type="button" onClick={() => remove(i)} className="col-span-12 sm:col-span-1 text-slate-400 hover:text-red-600 flex justify-center items-center" aria-label="Remove item" data-testid={`quote-item-remove-${i}`}><Trash2 size={16} /></button>
   </div>
 );
@@ -43,6 +44,9 @@ export const QuoteEditor = ({ lead, onSave, onCancel }) => {
   return (
     <div className="border border-slate-200 bg-slate-50 p-4 space-y-3" data-testid="quote-editor">
       <p className="text-xs font-mono uppercase text-[var(--navy)]">New quotation · prices in ₹ (INR)</p>
+      <div className="hidden sm:grid grid-cols-12 gap-2 text-[10px] font-mono uppercase text-slate-500">
+        <span className="col-span-5">Description</span><span className="col-span-2">HSN/SAC</span><span>Qty</span><span>Unit</span><span className="col-span-2">Rate (₹)</span>
+      </div>
       {items.map((it, i) => <ItemRow key={i} it={it} i={i} set={set} remove={remove} />)}
       <button type="button" onClick={() => setItems([...items, { description: "", hsn: "", qty: 1, unit: "Nos", rate: 0 }])} className="text-sm text-[var(--navy)] inline-flex items-center gap-1" data-testid="quote-add-item"><Plus size={14} />Add item</button>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
