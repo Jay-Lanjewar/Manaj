@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom";
-import { Mail, Phone, MapPin } from "lucide-react";
+import { Mail, Phone, MapPin, Globe } from "lucide-react";
 import { CONTACT, whatsappLink } from "@/data/site";
 import { PageHero } from "@/components/site/PageHero";
 import { EnquiryForm } from "@/components/site/EnquiryForm";
@@ -20,7 +20,9 @@ export default function Contact() {
           <p className="text-sm text-slate-600">Home of the CERGAZ brand.</p>
           <p className="flex gap-3 text-slate-700" data-testid="contact-address"><MapPin className="text-[var(--green)] shrink-0" size={20} />{CONTACT.address}</p>
           <a href={CONTACT.phoneHref} className="flex gap-3 items-center text-slate-700 hover:text-[var(--navy)]" data-testid="contact-phone"><Phone className="text-[var(--green)]" size={20} />{CONTACT.phone}</a>
+          <a href={`mailto:${CONTACT.salesEmail}`} className="flex gap-3 items-center text-slate-700 hover:text-[var(--navy)]" data-testid="contact-sales-email"><Mail className="text-[var(--green)]" size={20} />{CONTACT.salesEmail}</a>
           <a href={`mailto:${CONTACT.email}`} className="flex gap-3 items-center text-slate-700 hover:text-[var(--navy)]" data-testid="contact-email"><Mail className="text-[var(--green)]" size={20} />{CONTACT.email}</a>
+          <a href={`https://${CONTACT.website}`} target="_blank" rel="noopener noreferrer" className="flex gap-3 items-center text-slate-700 hover:text-[var(--navy)]" data-testid="contact-website"><Globe className="text-[var(--green)]" size={20} />{CONTACT.website}</a>
           <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" data-testid="contact-whatsapp"
             className="inline-flex items-center gap-2 bg-[#25D366] hover:bg-[#1fb857] text-white font-semibold px-5 py-3 transition-colors">
             <WaIcon /> Chat on WhatsApp

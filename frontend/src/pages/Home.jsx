@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, ShieldCheck, Crosshair, Factory, Wrench } from "lucide-react";
-import { CERGAZ_LOGO, PRODUCTS, TAGLINE } from "@/data/site";
+import { ArrowRight, ShieldCheck, Crosshair, Factory, Wrench, Download } from "lucide-react";
+import { BROCHURE_URL, CERGAZ_LOGO, PRODUCTS, TAGLINE } from "@/data/site";
 import { TrustSection } from "@/components/site/TrustSection";
 
 const PILLARS = [
@@ -24,11 +24,12 @@ export default function Home() {
             <div className="mt-9 flex flex-wrap gap-4">
               <Link to="/contact" className="bg-[var(--green)] hover:bg-[#4b9a39] text-white font-semibold px-7 py-3.5 inline-flex items-center gap-2 transition-colors" data-testid="hero-quote-btn">Request a Quote <ArrowRight size={18} /></Link>
               <Link to="/products" className="border border-white/30 hover:border-white text-white px-7 py-3.5 transition-colors" data-testid="hero-products-btn">Explore CERGAZ Products</Link>
+              <a href={BROCHURE_URL} target="_blank" rel="noopener noreferrer" className="border border-[var(--green)] text-white hover:bg-[var(--green)] px-7 py-3.5 inline-flex items-center gap-2 transition-colors" data-testid="hero-brochure-btn"><Download size={18} /> Download Brochure</a>
             </div>
           </div>
           <div className="lg:col-span-5 relative fade-up" style={{ animationDelay: "0.15s" }}>
             <div className="bg-white p-3 shadow-2xl">
-              <img src="/products/cal-display.webp" alt="CERGAZ calibration gas cylinders" className="w-full aspect-[4/3] object-cover" />
+              <img src="/products/cover-range.webp" alt="CERGAZ calibration gas cylinders, regulators and sampling cylinders" className="w-full aspect-[4/3] object-cover" />
             </div>
             <div className="absolute -bottom-6 -left-4 bg-white px-5 py-3 shadow-xl border-l-4 border-[var(--green)]">
               <p className="text-[10px] font-mono uppercase tracking-widest text-slate-500">A brand of Manaj</p>

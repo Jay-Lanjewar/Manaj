@@ -23,7 +23,7 @@ export const Footer = () => (
       <div>
         <p className="eyebrow mb-4">Contact</p>
         <ul className="space-y-3 text-sm">
-          <li className="flex gap-2"><Mail size={16} className="mt-0.5 text-[var(--green)]" /><a href={`mailto:${CONTACT.email}`} data-testid="footer-email">{CONTACT.email}</a></li>
+          <li className="flex gap-2"><Mail size={16} className="mt-0.5 text-[var(--green)]" /><span><a href={`mailto:${CONTACT.salesEmail}`} data-testid="footer-sales-email">{CONTACT.salesEmail}</a> / <a href={`mailto:${CONTACT.email}`} data-testid="footer-email">{CONTACT.email}</a></span></li>
           {CONTACT.phone && <li className="flex gap-2"><Phone size={16} className="mt-0.5 text-[var(--green)]" /><a href={CONTACT.phoneHref} data-testid="footer-phone">{CONTACT.phone}</a></li>}
           {CONTACT.address && <li className="flex gap-2"><MapPin size={16} className="mt-0.5 text-[var(--green)] shrink-0" /><span data-testid="footer-address">{CONTACT.address}</span></li>}
         </ul>

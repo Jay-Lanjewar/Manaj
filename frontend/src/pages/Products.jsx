@@ -62,7 +62,7 @@ export default function Products() {
         <img src={CERGAZ_LOGO} alt="CERGAZ" className="h-10 bg-white px-3 py-1 mb-5" />
         Calibration gas standards and a comprehensive range of gas-handling products — cylinders, regulators and sampling cylinders.
         <div className="mt-8">
-          <a href={BROCHURE_URL} download="CERGAZ-Brochure.pdf" data-testid="brochure-download-btn"
+          <a href={BROCHURE_URL} target="_blank" rel="noopener noreferrer" data-testid="brochure-download-btn"
             className="inline-flex items-center gap-2 bg-[var(--green)] hover:bg-[#4b9a39] text-white font-semibold px-6 py-3 transition-colors">
             <Download size={18} /> Download CERGAZ Brochure (PDF)
           </a>

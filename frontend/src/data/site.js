@@ -4,13 +4,20 @@ export const CERGAZ_LOGO = "https://customer-assets-rejwkqb3.emergentagent.net/j
 // Edit contact details here
 export const CONTACT = {
   email: "manish@manaj.in",
+  salesEmail: "sales@manaj.in",
+  website: "www.manaj.in",
   phone: "+91 79771 54291",
   phoneHref: "tel:+917977154291",
   whatsapp: "917977154291",
   address: "Shed No-1, Plot No-3, Gat No-409, Shenolikar Industrial Estate, Village Bhare, Tal-Mulshi, District-Pune-412115",
 };
 
-export const BROCHURE_URL = "/CERGAZ-Brochure.pdf";
+export const BROCHURE_URL = "https://customer-assets-lqy194kg.emergentagent.net/job_cergaz-calibration--50vvdsg0/artifacts/11781e7b9bbcc503_CERGAZ%20By%20Manaj-%20Brochure.pdf";
+export const INDUSTRY_PHOTOS = {
+  "Oil & Gas": "oil-gas", "Chemicals & Specialty Chemicals": "chemicals", "Environmental Monitoring": "environmental",
+  "Healthcare & Medical Diagnostics": "healthcare", "Automotive & Emission Testing": "automotive", "Electronics & Semiconductors": "electronics",
+  "Power Generation & Energy": "power", "Research & Analytical Laboratories": "research", "Food & Beverage": "food",
+};
 export const whatsappLink = (text = "Hello Manaj, I have an enquiry about CERGAZ products.") =>
   `https://wa.me/${CONTACT.whatsapp}?text=${encodeURIComponent(text)}`;
 

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { CERGAZ_LOGO, MANAJ_LOGO } from "@/data/site";
+import { BROCHURE_URL, CERGAZ_LOGO, MANAJ_LOGO } from "@/data/site";
 import { PageHero } from "@/components/site/PageHero";
 
 const CAPS = [
@@ -38,11 +38,11 @@ export default function About() {
         <div className="max-w-7xl mx-auto px-5 lg:px-8 grid md:grid-cols-2 gap-8">
           <div className="border-l-4 border-[var(--navy)] pl-6">
             <p className="eyebrow">Mission</p>
-            <p className="mt-3 text-lg text-slate-700">To deliver quality calibration gases and gas-handling products through cost-effective, application-specific solutions and a reliable supply chain.</p>
+            <p className="mt-3 text-lg text-slate-700">To deliver precision-engineered calibration gas and gas-handling solutions that ensure accuracy, safety and reliability through quality products and dependable global supply.</p>
           </div>
           <div className="border-l-4 border-[var(--green)] pl-6">
             <p className="eyebrow">Vision</p>
-            <p className="mt-3 text-lg text-slate-700">Precision gas standards and gas-handling equipment for a safer, cleaner and more efficient world.</p>
+            <p className="mt-3 text-lg text-slate-700">To become a globally trusted leader in specialty gases and gas-handling solutions through innovation, technical excellence and uncompromising quality.</p>
           </div>
         </div>
       </section>
@@ -60,7 +60,10 @@ export default function About() {
             <p className="mt-4 text-sm text-slate-600">The flagship brand for calibration gas standards and gas-handling products</p>
           </div>
         </div>
-        <Link to="/products" className="mt-10 inline-block bg-[var(--navy)] text-white px-7 py-3 font-semibold hover:bg-[var(--navy-deep)] transition-colors">Explore CERGAZ Products</Link>
+        <div className="mt-10 flex flex-wrap gap-4">
+          <Link to="/products" className="inline-block bg-[var(--navy)] text-white px-7 py-3 font-semibold hover:bg-[var(--navy-deep)] transition-colors">Explore CERGAZ Products</Link>
+          <a href={BROCHURE_URL} target="_blank" rel="noopener noreferrer" className="inline-block border border-[var(--navy)] text-[var(--navy)] px-7 py-3 font-semibold hover:bg-[var(--navy)] hover:text-white transition-colors" data-testid="about-brochure-btn">Download Brochure (PDF)</a>
+        </div>
       </section>
     </>
   );
