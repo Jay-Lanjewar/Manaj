@@ -19,7 +19,7 @@ from fastapi.responses import StreamingResponse
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 from starlette.middleware.cors import CORSMiddleware
 
 ROOT_DIR = Path(__file__).parent
@@ -27,17 +27,21 @@ load_dotenv(ROOT_DIR / '.env')
 
 try:  # launched as `backend.server` (the default)
     from backend.clerk_auth import clerk_router, require_user
-    from backend.notifier import notify_new_lead
+    from backend.notifier import notify_whatsapp
     from backend.quote_pdf import build_quote_pdf
+    from backend.quote_math import calculate_totals
 except ModuleNotFoundError:  # launched from inside backend/ as `server`
     from clerk_auth import clerk_router, require_user
-    from notifier import notify_new_lead
+    from notifier import notify_whatsapp
     from quote_pdf import build_quote_pdf
+    from quote_math import calculate_totals
 
 from datetime import timedelta
 from fastapi.responses import Response
 
-client = AsyncIOMotorClient(os.environ['MONGO_URL'])
+client = AsyncIOMotorClient(os.environ['MONGO_URL'], maxPoolSize=30, minPoolSize=0,
+                            serverSelectionTimeoutMS=3000, connectTimeoutMS=3000,
+                            socketTimeoutMS=8000, waitQueueTimeoutMS=3000)
 db = client[os.environ['DB_NAME']]
 
 INDEXES: dict[str, list[IndexModel]] = {
@@ -46,23 +50,28 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("created_at", DESCENDING)], name="created_desc"),
         IndexModel([("status", ASCENDING)], name="status"),
         IndexModel([("source", ASCENDING)], name="source"),
+        IndexModel([("notification.state", ASCENDING), ("notification.next_at", ASCENDING)], name="notification_due"),
     ],
     "quotes": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("lead_id", ASCENDING), ("created_at", DESCENDING)], name="lead_created"),
     ],
     "users": [IndexModel([("user_id", ASCENDING)], name="user_id", unique=True)],
+    "media": [IndexModel([("created_at", DESCENDING)], name="created_desc")],
 }
 _bg_tasks: set = set()
 
 
-async def ensure_indexes() -> None:
+async def ensure_indexes() -> bool:
+    ready = True
     for collection, models in INDEXES.items():
         for model in models:
             try:
                 await db[collection].create_indexes([model])
             except Exception as exc:
+                ready = False
                 logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
+    return ready
 
 
 app = FastAPI()
@@ -201,8 +210,9 @@ async def create_lead(body: LeadCreate, request: Request):
         raise HTTPException(status_code=429, detail="Too many enquiries. Please try again later.")
     lead = Lead(id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc).isoformat(),
                 **body.model_dump(exclude={"website"}))
-    await db.leads.insert_one(lead.model_dump())
-    task = asyncio.create_task(notify_new_lead(lead.model_dump()))
+    record = {**lead.model_dump(), "notification": notification_record(lead.email)}
+    await db.leads.insert_one(record)
+    task = asyncio.create_task(notify_whatsapp(lead.model_dump()))
     _bg_tasks.add(task)
     task.add_done_callback(_bg_tasks.discard)
     return {"ok": True, "id": lead.id}
@@ -263,6 +273,13 @@ async def export_leads(q: str = "", status: str = "", source: str = "", _: dict 
     return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=manaj-leads.csv"})
 
+@api_router.get("/admin/leads/{lead_id}")
+async def get_lead(lead_id: str, _: dict = Depends(require_admin)):
+    doc = await db.leads.find_one({"id": lead_id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "Not found")
+    return Lead.from_mongo(doc).model_dump()
+
 
 # ---------- Quotations ----------
 class QuoteItem(BaseModel):
@@ -300,13 +317,12 @@ async def create_quote(lead_id: str, body: QuoteCreate, _: dict = Depends(requir
     seq = (await db.counters.find_one_and_update({"_id": f"quote-{fy}"}, {"$inc": {"seq": 1}}, upsert=True,
                                                  return_document=ReturnDocument.AFTER))["seq"]
     items = [i.model_dump() for i in body.items]
-    subtotal = round(sum(i["qty"] * i["rate"] for i in items), 2)
-    gst_amount = round(subtotal * body.gst_percent / 100, 2)
+    subtotal, gst_amount, total = calculate_totals(items, body.gst_percent)
     quote = {
         "id": str(uuid.uuid4()), "number": f"MAM/Q/{fy}/{seq:04d}", "lead_id": lead_id,
         "customer": {k: lead.get(k, "") for k in ("name", "company", "email", "phone")},
         "items": items, "subtotal": subtotal, "gst_percent": body.gst_percent, "gst_mode": body.gst_mode,
-        "gst_amount": gst_amount, "total": round(subtotal + gst_amount, 2),
+        "gst_amount": gst_amount, "total": total,
         "date": now.strftime("%d-%m-%Y"), "valid_until": (now + timedelta(days=body.validity_days)).strftime("%d-%m-%Y"),
         "validity": f"{body.validity_days} days from the date of quotation",
         **body.model_dump(include={"payment_terms", "delivery_terms", "reference", "gstin", "notes"}),
@@ -333,6 +349,16 @@ async def quote_pdf(quote_id: str, _: dict = Depends(require_admin)):
 
 app.include_router(api_router)
 app.include_router(clerk_router)
+from backend.content import make_content_router
+from backend.operations import make_operations_router, notification_record, notification_worker
+app.include_router(make_content_router(db, require_admin), prefix="/api")
+app.include_router(make_operations_router(db, require_admin, app), prefix="/api")
+
+
+@app.exception_handler(PyMongoError)
+async def database_error(request: Request, exc: PyMongoError):
+    logging.getLogger(__name__).error("Database operation failed: %s", type(exc).__name__)
+    return Response(content='{"detail":"Database temporarily unavailable"}', status_code=503, media_type="application/json")
 
 app.add_middleware(
     CORSMiddleware,
@@ -347,12 +373,20 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 
 @app.on_event("startup")
 async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())
+    async def prepare_indexes():
+        while not await ensure_indexes():
+            await asyncio.sleep(10)
+        app.state.indexes_ready = True
+    app.state.indexes_ready = False
+    app.state.index_task = asyncio.create_task(prepare_indexes())
+    app.state.notification_task = asyncio.create_task(notification_worker(db))
 
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
+    app.state.notification_task.cancel()
     app.state.index_task.cancel()
-    with suppress(asyncio.CancelledError):
-        await app.state.index_task
+    for task in (app.state.index_task, app.state.notification_task):
+        with suppress(asyncio.CancelledError):
+            await task
     client.close()

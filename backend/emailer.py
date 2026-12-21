@@ -1,48 +1,55 @@
-import logging
+"""Optional SMTP delivery for owner enquiry alerts."""
+import asyncio
 import os
-
+import smtplib
 import httpx
-from fastapi import HTTPException
+from email.message import EmailMessage
+from email.utils import make_msgid
+
+EMAIL_FROM_NAME = "Manaj Advanced Materials"
 
 try:
     from backend.email_guard import _assert_safe_email
 except ModuleNotFoundError:
     from email_guard import _assert_safe_email
 
-logger = logging.getLogger(__name__)
-EMAIL_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
-EMAIL_FROM_NAME = "Manaj Advanced Materials"
-EMAIL_REPLY_TO = None
-BILLING_CODES = ("insufficient_credits", "integration_disabled", "daily_limit_reached")
+
+def _deliver(to: list[str], subject: str, html: str) -> str:
+    host = os.environ["SMTP_HOST"]
+    sender = os.environ["EMAIL_FROM"]
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = ", ".join(to)
+    message["Subject"] = subject
+    message["Message-ID"] = make_msgid()
+    message.set_content("A new enquiry has been received. View the details in the owner dashboard.")
+    message.add_alternative(html, subtype="html")
+    with smtplib.SMTP_SSL(host, int(os.environ.get("SMTP_PORT", "465")), timeout=30) as smtp:
+        username = os.environ.get("SMTP_USERNAME")
+        if username:
+            smtp.login(username, os.environ["SMTP_PASSWORD"])
+        smtp.send_message(message)
+    return str(message["Message-ID"])
 
 
 async def send_email(*, to: list[str], subject: str, html: str, idempotency_key: str | None = None) -> str:
-    """Send one email; `html` comes from a server-side template (G4). Returns the provider id."""
+    """Send an optional alert using the configured delivery adapter."""
+    if os.environ.get("EMAIL_ENABLED", "false").lower() != "true":
+        return ""
     _assert_safe_email(subject, html)
-    key = os.environ.get("EMERGENT_EMAIL_KEY")
-    if not key:
-        raise HTTPException(503, "Email is not configured yet")
-    payload = {"to": to, "subject": subject, "html": html, "from_name": EMAIL_FROM_NAME}
-    if EMAIL_REPLY_TO:
-        payload["contact_email"] = EMAIL_REPLY_TO
-    if idempotency_key:
-        payload["idempotency_key"] = idempotency_key
-    async with httpx.AsyncClient(timeout=30) as client:
-        resp = await client.post(f"{EMAIL_BASE.rstrip('/')}/api/v1/email/send",
-                                 headers={"X-Email-Key": key}, json=payload)
-    if resp.status_code == 202:
-        return resp.json().get("id", "")
-    try:
-        err = resp.json()
-    except ValueError:
-        err = {}
-    if err.get("code") in BILLING_CODES:
-        logger.warning("Email paused: %s: %s", err.get("code"), err.get("message", ""))
-        raise HTTPException(503, "Email is temporarily unavailable")
-    if resp.status_code == 422:
-        logger.warning("Email rejected: %s", err.get("error") or resp.text[:200])
-        raise HTTPException(422, "This email could not be sent")
-    if resp.status_code == 429:
-        raise HTTPException(429, "Too many emails, try again in a few minutes")
-    logger.error("Email send failed: %s %s", resp.status_code, resp.text[:200])
-    raise HTTPException(502, "Failed to send email")
+    provider = os.environ.get("EMAIL_PROVIDER", "smtp").lower()
+    if provider == "resend":
+        if not idempotency_key:
+            raise ValueError("An idempotency key is required for delivery")
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {os.environ['RESEND_API_KEY']}",
+                         "Idempotency-Key": idempotency_key},
+                json={"from": os.environ["EMAIL_FROM"], "to": to, "subject": subject, "html": html},
+            )
+            response.raise_for_status()
+            return response.json()["id"]
+    if provider != "smtp":
+        raise ValueError("Unknown email provider")
+    return await asyncio.to_thread(_deliver, to, subject, html)

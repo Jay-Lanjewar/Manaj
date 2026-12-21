@@ -1,4 +1,4 @@
-import { whatsappLink } from "@/data/site";
+import { useSiteContent } from "@/components/site/SiteContentProvider";
 
 const WaIcon = () => (
   <svg viewBox="0 0 32 32" width="26" height="26" fill="currentColor" aria-hidden="true">
@@ -6,11 +6,14 @@ const WaIcon = () => (
   </svg>
 );
 
-export const WhatsAppButton = () => (
+export const WhatsAppButton = () => {
+  const { whatsappLink } = useSiteContent();
+  return (
   <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp" data-testid="whatsapp-button"
     className="fixed bottom-5 left-5 z-50 h-14 w-14 rounded-full bg-[#25D366] text-white shadow-xl flex items-center justify-center hover:scale-105 transition-transform">
     <WaIcon />
   </a>
-);
+  );
+};
 
 export { WaIcon };

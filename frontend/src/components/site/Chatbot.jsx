@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare, X, Send } from "lucide-react";
-import { INDUSTRIES, PRODUCTS, PRODUCT_NAMES, GAS_PRODUCTS } from "@/data/site";
+import { INDUSTRIES } from "@/data/site";
+import { useSiteContent } from "@/components/site/SiteContentProvider";
 import { submitLead, errMsg } from "@/lib/api";
 import { MIX_ASK, mixReply } from "@/components/site/chatMix";
 
@@ -14,11 +15,11 @@ const STEPS = [
   { key: "email", ask: "What is your email address?" },
   { key: "phone", ask: "Your phone number? (type '-' to skip)" },
   { key: "industry", ask: "Which industry are you in?", options: [...INDUSTRIES, "Other"] },
-  { key: "product_interest", ask: "Which product are you interested in?", options: PRODUCT_NAMES },
+  { key: "product_interest", ask: "Which product are you interested in?" },
   { key: "message", ask: "Please describe your requirement (application, quantity, any other details)." },
 ];
 const MSG = STEPS.length - 1;
-const wantsMix = (p) => !p || GAS_PRODUCTS.includes(p) || p === "Other / Not sure";
+const wantsMix = (p, gasProducts) => !p || gasProducts.includes(p) || p === "Other / Not sure";
 
 const validate = (key, v) => {
   if (key === "name" && v.length < 2) return "Please enter your name.";
@@ -28,15 +29,18 @@ const validate = (key, v) => {
   return null;
 };
 
-const match = (t) => {
+const match = (t, products) => {
   t = t.toLowerCase();
   if (/quote|price|enquir|buy|order|contact/.test(t)) return "quote";
   if (/cergaz|brand/.test(t)) return "cergaz";
   if (/about|manaj|company|who/.test(t)) return "about";
-  return PRODUCTS.find((p) => p.name.toLowerCase().split(/\W+/).some((w) => w.length > 4 && t.includes(w))) || (/product|regulator|cylinder|gas/.test(t) ? "products" : null);
+  return products.find((p) => p.name.toLowerCase().split(/\W+/).some((w) => w.length > 4 && t.includes(w))) || (/product|regulator|cylinder|gas/.test(t) ? "products" : null);
 };
 
 export const Chatbot = () => {
+  const { PRODUCTS, PRODUCT_NAMES, GAS_PRODUCTS, company } = useSiteContent();
+  const about = `${company.description} ${company.approach}`;
+  const stepOptions = i => STEPS[i].key === "product_interest" ? PRODUCT_NAMES : STEPS[i].options || [];
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState([{ from: "bot", text: "Welcome to Manaj Advanced Materials LLP! I'm here to help you find the right CERGAZ calibration gas and gas-handling solution. How can I help?" }]);
   const [options, setOptions] = useState(MENU);
@@ -60,12 +64,12 @@ export const Chatbot = () => {
     if (STEPS[i].key === "product_interest" && data.product_interest) i += 1;
     setLead(data);
     setStep(i);
-    if (i === MSG && !data.mixAsked && wantsMix(data.product_interest)) {
+    if (i === MSG && !data.mixAsked && wantsMix(data.product_interest, GAS_PRODUCTS)) {
       setLead({ ...data, mixAsked: true });
       setMix({ stage: "ask" });
       return bot(MIX_ASK.text, MIX_ASK.opts);
     }
-    bot(STEPS[i].ask, STEPS[i].options || []);
+    bot(STEPS[i].ask, stepOptions(i));
   };
 
   const showProduct = (p) => bot(`${p.name}: ${p.summary}`, [`Get a quote for ${p.name}`, "View CERGAZ products", "Main menu"]);
@@ -99,7 +103,7 @@ export const Chatbot = () => {
       const s = STEPS[step];
       const v = text === "-" ? "" : text;
       const err = validate(s.key, v);
-      if (err) return bot(err, s.options || []);
+      if (err) return bot(err, stepOptions(step));
       const next = { ...lead, [s.key]: v };
       if (step === MSG) { setLead(next); return finish(next); }
       return advance(next, step + 1);
@@ -109,13 +113,13 @@ export const Chatbot = () => {
     const prod = PRODUCTS.find((p) => p.name === text);
     if (prod) return showProduct(prod);
     if (text === MENU[0]) return bot("Here is the CERGAZ range. Tap a product to learn more:", PRODUCT_NAMES.slice(0, PRODUCTS.length));
-    if (text === MENU[1]) return bot(ABOUT, ["What is CERGAZ?", "Request a quote", "Main menu"]);
+    if (text === MENU[1]) return bot(about, ["What is CERGAZ?", "Request a quote", "Main menu"]);
     if (text === MENU[2]) return bot(CERGAZ, ["View CERGAZ products", "Request a quote"]);
     if (text === MENU[3]) return startLead();
-    const m = match(text);
+    const m = match(text, PRODUCTS);
     if (m === "quote") return startLead();
     if (m === "cergaz") return bot(CERGAZ, ["View CERGAZ products", "Request a quote"]);
-    if (m === "about") return bot(ABOUT, ["What is CERGAZ?", "Request a quote"]);
+    if (m === "about") return bot(about, ["What is CERGAZ?", "Request a quote"]);
     if (m === "products") return bot("Here is the CERGAZ range:", PRODUCT_NAMES.slice(0, PRODUCTS.length));
     if (m) return showProduct(m);
     bot("I can help with product information or take your requirement so our team can reply. Choose an option:", MENU);

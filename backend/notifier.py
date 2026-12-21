@@ -1,4 +1,4 @@
-"""New-lead alerts to the owner: Emergent managed email + optional Twilio WhatsApp."""
+"""Owner email and optional WhatsApp alerts."""
 import json
 import logging
 import os
@@ -12,7 +12,7 @@ except ModuleNotFoundError:
     from emailer import EMAIL_FROM_NAME, send_email
 
 logger = logging.getLogger(__name__)
-OWNER_EMAIL = "manish@manaj.in"
+OWNER_EMAIL = os.environ.get("OWNER_EMAIL") or "manish@manaj.in"
 OWNER_WHATSAPP = "whatsapp:+917977154291"
 TEST_DOMAINS = {"example.com", "example.org", "example.net", "test.com"}  # automated test leads never alert the owner
 FIELDS = [("Name", "name"), ("Company", "company"), ("Email", "email"), ("Phone", "phone"), ("Industry", "industry"),
@@ -24,6 +24,10 @@ def _one_line(s: str, n: int) -> str:
 
 
 def _email_html(lead: dict) -> str:
+    site = os.environ.get("PUBLIC_SITE_URL", "").rstrip("/")
+    link = f'{site}/admin?lead={lead["id"]}' if site else ""
+    portal = (f'<a href="{escape(link, quote=True)}">Open this enquiry in the company portal</a>'
+              if link else "Open the Owner Dashboard on your website to view this enquiry.")
     rows = "".join(
         f'<tr><td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#64748b;font-size:12px;width:140px;vertical-align:top">{label}</td>'
         f'<td style="padding:8px 12px;border-bottom:1px solid #e5e7eb;font-size:14px;color:#0b1220;white-space:pre-wrap">{escape(str(lead.get(key) or "-"))}</td></tr>'
@@ -34,12 +38,14 @@ def _email_html(lead: dict) -> str:
         '<tr><td style="background:#12408e;color:#ffffff;padding:20px 24px;font-size:20px;font-weight:bold">New enquiry received</td></tr>'
         '<tr><td style="padding:8px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
         f'{rows}</table></td></tr>'
-        '<tr><td style="padding:16px 24px;font-size:12px;color:#64748b">Open the Owner Dashboard on your website to update status, add notes or create a quotation.</td></tr>'
+        f'<tr><td style="padding:16px 24px;font-size:12px;color:#64748b">{portal}</td></tr>'
         f'<tr><td style="padding:16px 24px;border-top:3px solid #5cb247;font-size:11px;color:#94a3b8">Sent by {escape(EMAIL_FROM_NAME)} website. CERGAZ is a brand of Manaj Advanced Materials LLP.</td></tr>'
         '</table></td></tr></table>')
 
 
 async def _send_email_alert(lead: dict) -> None:
+    if not os.environ.get("PUBLIC_SITE_URL"):
+        raise RuntimeError("PUBLIC_SITE_URL is required for enquiry alerts")
     subject = f"New {lead['source']} enquiry: {_one_line(lead['name'], 60)}" + (f" ({_one_line(lead['company'], 60)})" if lead.get("company") else "")
     await send_email(to=[OWNER_EMAIL], subject=subject, html=_email_html(lead), idempotency_key=f"lead-alert-{lead['id']}")
 
@@ -70,10 +76,10 @@ async def _send_whatsapp_alert(lead: dict) -> None:
         logger.warning("WhatsApp alert failed: HTTP %s, Twilio code %s", r.status_code, code)
 
 
-async def notify_new_lead(lead: dict) -> None:
+async def notify_whatsapp(lead: dict) -> None:
     if lead["email"].lower().rsplit("@", 1)[-1] in TEST_DOMAINS:
         return
-    for fn in (_send_email_alert, _send_whatsapp_alert):
+    for fn in (_send_whatsapp_alert,):
         try:
             await fn(lead)
         except Exception as exc:  # alerts must never affect lead capture

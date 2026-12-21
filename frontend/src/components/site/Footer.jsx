@@ -1,8 +1,11 @@
 import { Link } from "react-router-dom";
 import { Mail, Phone, MapPin } from "lucide-react";
-import { CONTACT, PRODUCTS, TAGLINE } from "@/data/site";
+import { TAGLINE } from "@/data/site";
+import { useSiteContent } from "@/components/site/SiteContentProvider";
 
-export const Footer = () => (
+export const Footer = () => {
+  const { CONTACT, PRODUCTS } = useSiteContent();
+  return (
   <footer className="bg-[var(--navy-deep)] text-slate-300" data-testid="site-footer">
     <div className="max-w-7xl mx-auto px-5 lg:px-8 py-16 grid gap-10 md:grid-cols-4">
       <div className="md:col-span-2">
@@ -37,4 +40,5 @@ export const Footer = () => (
       </div>
     </div>
   </footer>
-);
+  );
+};

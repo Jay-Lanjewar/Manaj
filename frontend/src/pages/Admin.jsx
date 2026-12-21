@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { Show, UserButton, useAuth } from "@clerk/react";
 import { Download, Search } from "lucide-react";
@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { API, errMsg } from "@/lib/api";
 import { MANAJ_LOGO } from "@/data/site";
 import { LeadDialog } from "@/components/admin/LeadDialog";
+import { ContentManager } from "@/components/admin/ContentManager";
+import { NotificationManager } from "@/components/admin/NotificationManager";
 
 const STATUS_COLORS = { New: "bg-blue-100 text-blue-800", Contacted: "bg-amber-100 text-amber-800", Converted: "bg-green-100 text-green-800", Closed: "bg-slate-200 text-slate-700" };
 export const StatusBadge = ({ s }) => <span className={`text-xs px-2 py-0.5 font-medium ${STATUS_COLORS[s]}`}>{s}</span>;
@@ -24,6 +26,9 @@ const Dashboard = () => {
   const [data, setData] = useState({ leads: [], stats: {} });
   const [filters, setFilters] = useState({ q: "", status: "", source: "" });
   const [selected, setSelected] = useState(null);
+  const [portalTab, setPortalTab] = useState("Enquiries");
+  const [params] = useSearchParams();
+  const linkedLead = params.get("lead");
 
   const auth = useCallback(async () => ({ headers: { Authorization: `Bearer ${await getToken()}` } }), [getToken]);
 
@@ -38,6 +43,17 @@ const Dashboard = () => {
     try { setRole((await axios.get(`${API}/me`, await auth())).data.role); } catch { setRole("error"); }
   })(); }, [auth]);
   useEffect(() => { if (role === "admin") load(); }, [role, load]);
+  useEffect(() => {
+    if (role !== "admin" || !linkedLead) return;
+    let active = true;
+    (async () => {
+      try {
+        const r = await axios.get(`${API}/admin/leads/${encodeURIComponent(linkedLead)}`, await auth());
+        if (active) { setSelected(r.data); setPortalTab("Enquiries"); }
+      } catch (e) { if (active) toast.error(errMsg(e)); }
+    })();
+    return () => { active = false; };
+  }, [role, linkedLead, auth]);
 
   const exportCsv = async () => {
     const r = await axios.get(`${API}/admin/leads/export`, { ...(await auth()), params: filters, responseType: "blob" });
@@ -69,6 +85,12 @@ const Dashboard = () => {
   const setF = (k) => (e) => setFilters({ ...filters, [k]: e.target.value });
   return (
     <div className="max-w-7xl mx-auto px-5 lg:px-8 py-8" data-testid="admin-dashboard">
+      <nav aria-label="Company portal" className="flex flex-wrap gap-2 mb-8">
+        {["Enquiries", "Website", "Notifications"].map(t => <button key={t} onClick={() => setPortalTab(t)}
+          className={`px-4 py-2 text-sm ${portalTab === t ? "bg-[var(--navy)] text-white" : "bg-white border" }`}>{t}</button>)}
+      </nav>
+      {portalTab === "Website" ? <ContentManager auth={auth} /> :
+       portalTab === "Notifications" ? <NotificationManager auth={auth} /> : <>
       <h1 className="text-4xl font-semibold text-[var(--navy)]">Leads</h1>
       <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
         <Stat label="Total" value={s.total} id="total" /><Stat label="New" value={s.new} id="new" />
@@ -108,6 +130,7 @@ const Dashboard = () => {
         </table>
       </div>
       <LeadDialog lead={selected} onClose={() => setSelected(null)} onUpdate={update} auth={auth} />
+      </>}
     </div>
   );
 };

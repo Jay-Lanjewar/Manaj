@@ -1,5 +1,5 @@
-export const MANAJ_LOGO = "https://customer-assets-rejwkqb3.emergentagent.net/job_afd06c3a-166d-4933-9f28-bb43b7992c47/artifacts/93a3f93ba432d2ae_Manaj%20logo%201.jpg.jpeg";
-export const CERGAZ_LOGO = "https://customer-assets-rejwkqb3.emergentagent.net/job_afd06c3a-166d-4933-9f28-bb43b7992c47/artifacts/8c4458daea2519f4_Apprved%20CERGAZ%20logo%20design.jpg.jpeg";
+export const MANAJ_LOGO = "/manaj-logo.jpg";
+export const CERGAZ_LOGO = "/cergaz-logo.jpg";
 
 // Edit contact details here
 export const CONTACT = {
@@ -12,7 +12,7 @@ export const CONTACT = {
   address: "Shed No-1, Plot No-3, Gat No-409, Shenolikar Industrial Estate, Village Bhare, Tal-Mulshi, District-Pune-412115",
 };
 
-export const BROCHURE_URL = "https://customer-assets-lqy194kg.emergentagent.net/job_cergaz-calibration--50vvdsg0/artifacts/11781e7b9bbcc503_CERGAZ%20By%20Manaj-%20Brochure.pdf";
+export const BROCHURE_URL = "/cergaz-brochure.pdf";
 export const INDUSTRY_PHOTOS = {
   "Oil & Gas": "oil-gas", "Chemicals & Specialty Chemicals": "chemicals", "Environmental Monitoring": "environmental",
   "Healthcare & Medical Diagnostics": "healthcare", "Automotive & Emission Testing": "automotive", "Electronics & Semiconductors": "electronics",
@@ -135,8 +135,8 @@ export const PRODUCTS = [
     slug: "double-ended-sampling-cylinders",
     name: "Double Ended Sampling Cylinders",
     category: "Sampling",
-    image: `${P}/sampling-1.webp`,
-    image2: `${P}/sampling-2.webp`,
+    image: `${P}/sampling-1old.webp`,
+    image2: `${P}/sampling-2old.webp`,
     summary: "316 stainless steel double ended sampling cylinders with non-rotating stem needle valves, hydrostatic and leak tested, from 50 mL to 1000 mL.",
     features: ["316 SS construction, corrosion resistant", "Non-rotating stem needle valves (forged tee)", "High pressure design, leak tight, pressure tested", "Electropolished internal surface (optional); custom lengths & volumes"],
     specs: [["Material", "SS316 / SS316L"], ["Pressure rating", "Up to 5000 psi (depending on configuration)"], ["Capacities", "50, 75, 150, 300, 500, 1000 mL"], ["End connections", "1/4\", 1/2\", tube ends, NPT"], ["Testing", "Hydrostatic & leak tested"]],

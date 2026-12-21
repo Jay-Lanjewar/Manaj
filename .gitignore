@@ -85,7 +85,9 @@ android-sdk/
 **/.emergent/recordings/
 .env
 .env.*
+!.env.example
 *.env
+.local-tools/
 credentials.json
 *.key
 .credentials
