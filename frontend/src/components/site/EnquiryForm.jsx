@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { INDUSTRIES, PRODUCT_NAMES, GAS_PRODUCTS } from "@/data/site";
+import { INDUSTRIES } from "@/data/site";
+import { useSiteContent } from "@/components/site/SiteContentProvider";
 import { submitLead, errMsg } from "@/lib/api";
 import { GasMixBuilder } from "@/components/site/GasMixBuilder";
 
@@ -14,6 +15,7 @@ const Field = ({ label, children }) => (
 );
 
 export const EnquiryForm = ({ defaultProduct = "" }) => {
+  const { PRODUCT_NAMES, GAS_PRODUCTS } = useSiteContent();
   const [f, setF] = useState({ ...EMPTY, product_interest: defaultProduct });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);

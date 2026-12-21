@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { BROCHURE_URL, CERGAZ_LOGO, MANAJ_LOGO } from "@/data/site";
+import { useSiteContent } from "@/components/site/SiteContentProvider";
 import { PageHero } from "@/components/site/PageHero";
 
 const CAPS = [
@@ -12,6 +12,7 @@ const CAPS = [
 ];
 
 export default function About() {
+  const { BROCHURE_URL, CERGAZ_LOGO, MANAJ_LOGO, company } = useSiteContent();
   return (
     <>
       <PageHero eyebrow="About Manaj" title="The trusted experts in calibration gases & gas-handling solutions">
@@ -20,9 +21,9 @@ export default function About() {
       <section className="max-w-7xl mx-auto px-5 lg:px-8 py-20 grid lg:grid-cols-2 gap-14">
         <div className="space-y-5 text-slate-700 leading-relaxed">
           <p className="eyebrow">Business Profile</p>
-          <h2 className="text-4xl font-semibold text-[var(--navy)]">Who we are</h2>
-          <p>Manaj Advanced Materials LLP was founded with a vision to address the growing market demand for quality products, cost-effective solutions and reliable global supply chains.</p>
-          <p>With a focus on technical precision, product reliability and safety, we combine in-house manufacturing capabilities with established manufacturing partnerships to deliver application-specific solutions to customers across diverse industries.</p>
+          <h2 className="text-4xl font-semibold text-[var(--navy)]">{company.heading}</h2>
+          <p>{company.description}</p>
+          <p>{company.approach}</p>
           <p>Our approach is driven by a simple philosophy: <strong className="text-[var(--navy)]">Precision Engineered. Safety Assured.</strong></p>
         </div>
         <div className="bg-white border border-slate-200 p-8">
@@ -38,11 +39,11 @@ export default function About() {
         <div className="max-w-7xl mx-auto px-5 lg:px-8 grid md:grid-cols-2 gap-8">
           <div className="border-l-4 border-[var(--navy)] pl-6">
             <p className="eyebrow">Mission</p>
-            <p className="mt-3 text-lg text-slate-700">To deliver precision-engineered calibration gas and gas-handling solutions that ensure accuracy, safety and reliability through quality products and dependable global supply.</p>
+            <p className="mt-3 text-lg text-slate-700">{company.mission}</p>
           </div>
           <div className="border-l-4 border-[var(--green)] pl-6">
             <p className="eyebrow">Vision</p>
-            <p className="mt-3 text-lg text-slate-700">To become a globally trusted leader in specialty gases and gas-handling solutions through innovation, technical excellence and uncompromising quality.</p>
+            <p className="mt-3 text-lg text-slate-700">{company.vision}</p>
           </div>
         </div>
       </section>

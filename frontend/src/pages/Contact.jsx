@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { Mail, Phone, MapPin, Globe } from "lucide-react";
-import { CONTACT, whatsappLink } from "@/data/site";
+import { useSiteContent } from "@/components/site/SiteContentProvider";
 import { PageHero } from "@/components/site/PageHero";
 import { EnquiryForm } from "@/components/site/EnquiryForm";
 import { WaIcon } from "@/components/site/WhatsAppButton";
@@ -8,14 +8,15 @@ import { WaIcon } from "@/components/site/WhatsAppButton";
 const MAP_SRC = `https://maps.google.com/maps?q=${encodeURIComponent("Shenolikar Industrial Estate, Bhare, Mulshi, Pune 412115")}&z=14&output=embed`;
 
 export default function Contact() {
+  const { CONTACT, whatsappLink } = useSiteContent();
   const [params] = useSearchParams();
   return (
     <>
       <PageHero eyebrow="Contact Manaj" title="Request a quote or technical consultation">
         Tell us about your application and our team will respond with the right CERGAZ solution.
       </PageHero>
-      <section className="max-w-7xl mx-auto px-5 lg:px-8 py-20 grid lg:grid-cols-3 gap-10">
-        <div className="space-y-6">
+      <section className="max-w-7xl mx-auto px-5 lg:px-8 py-10 lg:py-16 grid lg:grid-cols-3 gap-10">
+        <div className="space-y-5 order-2 lg:order-1">
           <h2 className="text-3xl font-semibold text-[var(--navy)]">Manaj Advanced Materials LLP</h2>
           <p className="text-sm text-slate-600">Home of the CERGAZ brand.</p>
           <p className="flex gap-3 text-slate-700" data-testid="contact-address"><MapPin className="text-[var(--green)] shrink-0" size={20} />{CONTACT.address}</p>
@@ -28,7 +29,7 @@ export default function Contact() {
             <WaIcon /> Chat on WhatsApp
           </a>
         </div>
-        <div className="lg:col-span-2">
+        <div className="order-1 lg:order-2 lg:col-span-2">
           <EnquiryForm defaultProduct={params.get("product") || ""} />
         </div>
       </section>

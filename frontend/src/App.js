@@ -15,6 +15,7 @@ import Industries from "@/pages/Industries";
 import Quality from "@/pages/Quality";
 import Contact from "@/pages/Contact";
 import Admin from "@/pages/Admin";
+import { SiteContentProvider } from "@/components/site/SiteContentProvider";
 
 const ScrollTop = () => {
   const { pathname } = useLocation();
@@ -36,13 +37,16 @@ const AuthPage = ({ children }) => (
   <div className="min-h-screen flex items-center justify-center bg-[var(--navy-deep)] grid-bg p-4">{children}</div>
 );
 
+const AuthenticatedLayout = () => (
+  <ClerkAuthProvider><Outlet /></ClerkAuthProvider>
+);
+
 function App() {
   return (
     <BrowserRouter>
       <ScrollTop />
-      <ClerkAuthProvider>
         <Routes>
-          <Route element={<PublicLayout />}>
+          <Route element={<SiteContentProvider><PublicLayout /></SiteContentProvider>}>
             <Route path="/" element={<Home />} />
             <Route path="/about" element={<About />} />
             <Route path="/products" element={<Products />} />
@@ -50,11 +54,12 @@ function App() {
             <Route path="/quality" element={<Quality />} />
             <Route path="/contact" element={<Contact />} />
           </Route>
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/sign-in/*" element={<AuthPage><SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" withSignUp /></AuthPage>} />
-          <Route path="/sign-up/*" element={<AuthPage><SignUp routing="path" path="/sign-up" signInUrl="/sign-in" /></AuthPage>} />
+          <Route element={<AuthenticatedLayout />}>
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/sign-in/*" element={<AuthPage><SignIn routing="path" path="/sign-in" signUpUrl="/sign-up" withSignUp /></AuthPage>} />
+            <Route path="/sign-up/*" element={<AuthPage><SignUp routing="path" path="/sign-up" signInUrl="/sign-in" /></AuthPage>} />
+          </Route>
         </Routes>
-      </ClerkAuthProvider>
       <Toaster position="top-center" />
     </BrowserRouter>
   );
