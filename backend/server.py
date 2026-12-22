@@ -88,33 +88,82 @@ def effective_role(role) -> str:
 
 
 def _is_admin_email(user_id: str) -> bool:
-    admins = {e.strip().lower() for e in os.environ.get("ADMIN_EMAIL", "").split(",") if e.strip()}
-    r = requests.get(f"https://api.clerk.com/v1/users/{user_id}", timeout=10,
-                     headers={"Authorization": f"Bearer {os.environ['CLERK_SECRET_KEY']}", "User-Agent": "emergent-app"})
+    admins = {
+        e.strip().lower()
+        for e in os.environ.get("ADMIN_EMAIL", "").split(",")
+        if e.strip()
+    }
+
+    if not admins:
+        return False
+
+    r = requests.get(
+        f"https://api.clerk.com/v1/users/{user_id}",
+        timeout=10,
+        headers={
+            "Authorization": f"Bearer {os.environ['CLERK_SECRET_KEY']}",
+            "User-Agent": "emergent-app",
+        },
+    )
     r.raise_for_status()
-    return any(e["email_address"].lower() in admins and (e.get("verification") or {}).get("status") == "verified"
-               for e in r.json()["email_addresses"])
+
+    return any(
+        e["email_address"].lower() in admins
+        and (e.get("verification") or {}).get("status") == "verified"
+        for e in r.json()["email_addresses"]
+    )
+
 
 
 async def current_member(user: dict = Depends(require_user)) -> dict:
     uid = user["user_id"]
-    member = await db.users.find_one({"user_id": uid}, {"_id": 0})
-    if member is None or not member.get("role"):
-        role = "admin" if _is_admin_email(uid) else DEFAULT_ROLE
-        await db.users.update_one({"user_id": uid, "role": {"$in": [None, ""]}}, {"$set": {"role": role}})
-        try:
-            member = await db.users.find_one_and_update({"user_id": uid}, {"$setOnInsert": {"user_id": uid, "role": role}},
-                                                        upsert=True, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
-        except DuplicateKeyError:
-            member = await db.users.find_one({"user_id": uid}, {"_id": 0})
-    if member.get("env") != ENV:
-        await db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
-    return {**member, "env": ENV, "role": effective_role(member["role"])}
+
+    try:
+        is_admin = await asyncio.to_thread(_is_admin_email, uid)
+    except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+        logging.getLogger(__name__).warning(
+            "Admin authorization unavailable: %s", type(exc).__name__
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Admin authorization temporarily unavailable",
+        )
+
+    role = "admin" if is_admin else DEFAULT_ROLE
+
+    try:
+        member = await db.users.find_one_and_update(
+            {"user_id": uid},
+            {"$set": {"role": role, "env": ENV}},
+            upsert=True,
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
+        )
+    except DuplicateKeyError:
+        member = await db.users.find_one_and_update(
+            {"user_id": uid},
+            {"$set": {"role": role, "env": ENV}},
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
+        )
+
+    if not member:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to load user authorization",
+        )
+
+    return {
+        **member,
+        "env": ENV,
+        "role": effective_role(member["role"]),
+    }
 
 
 async def require_admin(member: dict = Depends(current_member)) -> dict:
     if member["role"] != "admin":
         raise HTTPException(status_code=403, detail="Not allowed")
+
     return member
 
 
@@ -360,12 +409,23 @@ async def database_error(request: Request, exc: PyMongoError):
     logging.getLogger(__name__).error("Database operation failed: %s", type(exc).__name__)
     return Response(content='{"detail":"Database temporarily unavailable"}', status_code=503, media_type="application/json")
 
+cors_origins = [
+    origin.strip()
+    for origin in os.environ.get("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+if "*" in cors_origins:
+    raise RuntimeError(
+        "CORS_ORIGINS must contain explicit origins, not a wildcard."
+    )
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=cors_origins,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')

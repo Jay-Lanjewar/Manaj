@@ -19,6 +19,17 @@ The backend reads environment variables and optionally backend/.env for local de
 | R2_ENDPOINT_URL, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL | Object storage endpoint, bucket, credentials and public asset origin |
 | TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM, TWILIO_CONTENT_SID | Optional existing WhatsApp notifications |
 | REACT_APP_BACKEND_URL | Frontend build-time API origin, without /api |
+| CLERK_AUTHORIZED_PARTIES                      | Comma-separated exact frontend origins authorized to generate session tokens.                                             |
+| CLERK_PROXY_URL                                              | Full HTTPS production Clerk proxy URL, including /api/__clerk.                                                                                                                          |
+
+Clerk staging uses development keys and does not enable the
+production frontend proxy. CLERK_AUTHORIZED_PARTIES must contain
+the exact staging frontend origin.
+
+Production uses live Clerk keys. CLERK_PROXY_URL must contain
+the complete HTTPS frontend proxy URL, ending in /api/__clerk.
+The frontend static site must rewrite /api/__clerk/* to the
+backend service's corresponding API path.
 
 SMTP uses implicit TLS and defaults to port 465. R2 uploads accept JPEG, PNG, WebP and PDF files up to 20 MiB. Set R2_PUBLIC_URL to the base URL that serves the bucket's objects. Email requires PUBLIC_SITE_URL and valid SMTP settings. The existing owner address is the fallback when OWNER_EMAIL is empty.
 

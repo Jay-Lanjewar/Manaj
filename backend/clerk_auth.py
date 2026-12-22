@@ -4,6 +4,8 @@ are set: /api/clerk/config for the frontend or app, the /api/__clerk production 
 
 import os
 from functools import lru_cache
+import ipaddress
+from urllib.parse import urlsplit
 
 import jwt
 import requests
@@ -12,14 +14,30 @@ from requests.adapters import HTTPAdapter
 from starlette.concurrency import run_in_threadpool
 from urllib3.util.retry import Retry
 
+
 CLERK_FRONTEND_API = "https://frontend-api.clerk.dev"
 CLERK_BACKEND_API = "https://api.clerk.com/v1"
 PROXY_PATH = "/api/__clerk"
 
 # Per-hop headers are never relayed; requests decodes the body, so its encoding goes too.
 _HOP_HEADERS = {
-    "host", "connection", "keep-alive", "content-length", "transfer-encoding",
-    "te", "trailer", "upgrade", "proxy-authorization", "proxy-authenticate",
+    "host",
+    "connection",
+    "keep-alive",
+    "transfer-encoding",
+    "te",
+    "trailer",
+    "upgrade",
+    "proxy-authorization",
+    "proxy-authenticate",
+}
+
+_REQUEST_HEADERS_TO_DROP = _HOP_HEADERS | {
+    "content-length",
+}
+
+_RESPONSE_HEADERS_TO_DROP = _HOP_HEADERS | {
+    "content-length",
     "content-encoding",
 }
 
@@ -45,10 +63,15 @@ def _is_production() -> bool:
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else ""
+    raw_ip = request.headers.get("cf-connecting-ip", "").strip()
+
+    try:
+        return str(ipaddress.ip_address(raw_ip))
+    except ValueError:
+        raise HTTPException(
+            status_code=503,
+            detail="Original client IP unavailable",
+        )
 
 
 @clerk_router.get("/clerk/config")
@@ -67,12 +90,29 @@ async def clerk_proxy(path: str, request: Request):
     """Relay Clerk's Frontend API through this app's own domain."""
     if not _is_production():
         raise HTTPException(status_code=404)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
-    headers = {k: v for k, v in request.headers.items() if k.lower() not in _HOP_HEADERS}
-    headers["Clerk-Proxy-Url"] = f"https://{host.split(',')[0].strip()}{PROXY_PATH}"
+    proxy_url = os.environ.get("CLERK_PROXY_URL", "").strip()
+    parsed_proxy_url = urlsplit(proxy_url)
+
+    if (
+        parsed_proxy_url.scheme != "https"
+        or not parsed_proxy_url.netloc
+        or parsed_proxy_url.path.rstrip("/") != PROXY_PATH
+        or parsed_proxy_url.query
+        or parsed_proxy_url.fragment
+    ):
+        raise HTTPException(
+            status_code=503,
+            detail="Clerk proxy URL is not configured correctly",
+        )
+
+    headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in _REQUEST_HEADERS_TO_DROP
+    }
+    headers["Clerk-Proxy-Url"] = proxy_url
     headers["Clerk-Secret-Key"] = _secret_key()
     headers["X-Forwarded-For"] = _client_ip(request)
-    headers["Accept-Encoding"] = "gzip"  # requests cannot decode brotli
+    headers["Accept-Encoding"] = "gzip"
 
     body = await request.body()
     req_kwargs = dict(
@@ -83,19 +123,18 @@ async def clerk_proxy(path: str, request: Request):
         timeout=30,
     )
     try:
-        upstream = await run_in_threadpool(_http.request, request.method, f"{CLERK_FRONTEND_API}/{path}", **req_kwargs)
-    except requests.exceptions.ConnectionError:
-        # Retry once on a fresh socket when Clerk's edge drops an idle keep-alive connection on POST/PATCH.
-        try:
-            upstream = await run_in_threadpool(requests.request, request.method, f"{CLERK_FRONTEND_API}/{path}", **req_kwargs)
-        except requests.RequestException:
-            return Response(status_code=502)
+        upstream = await run_in_threadpool(
+            _http.request,
+            request.method,
+            f"{CLERK_FRONTEND_API}/{path}",
+            **req_kwargs,
+        )
     except requests.RequestException:
-        # Clerk's frontend retries a 502; an unhandled error would be a bare 500.
+        # Do not retry non-idempotent Clerk requests.
         return Response(status_code=502)
     response = Response(content=upstream.content, status_code=upstream.status_code)
     raw = upstream.raw.headers
-    for name in {n.lower() for n in raw.keys()} - _HOP_HEADERS:
+    for name in {n.lower() for n in raw.keys()} - _RESPONSE_HEADERS_TO_DROP:
         # getlist keeps every Set-Cookie separate; joining them breaks sessions.
         for value in raw.getlist(name):
             response.raw_headers.append((name.encode(), value.encode()))
@@ -115,13 +154,45 @@ def _jwks_client(secret_key: str) -> jwt.PyJWKClient:
 
 
 def verify_session_token(token: str) -> dict:
-    """Return the verified claims of a Clerk session token, or raise 401.
-    Never hardcode `iss`: preview uses Clerk's dev host, while production uses `https://<domain>/api/__clerk`."""
+    """Verify Clerk session signature and authorized frontend origin."""
     try:
         key = _jwks_client(_secret_key()).get_signing_key_from_jwt(token).key
-        return jwt.decode(token, key=key, algorithms=["RS256"], leeway=5)
+        claims = jwt.decode(
+            token,
+            key=key,
+            algorithms=["RS256"],
+            leeway=5,
+        )
     except jwt.PyJWTError:
-        raise HTTPException(status_code=401, detail="Invalid or expired session")
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or expired session",
+        )
+
+    authorized_party = claims.get("azp")
+
+    if authorized_party is not None:
+        allowed_parties = {
+            origin.strip()
+            for origin in os.environ.get(
+                "CLERK_AUTHORIZED_PARTIES", ""
+            ).split(",")
+            if origin.strip()
+        }
+
+        if not allowed_parties or any("*" in origin for origin in allowed_parties):
+            raise HTTPException(
+                status_code=503,
+                detail="Clerk authorized parties are not configured correctly",
+            )
+
+        if not isinstance(authorized_party, str) or authorized_party not in allowed_parties:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid or unauthorized session origin",
+            )
+
+    return claims
 
 
 def require_user(request: Request) -> dict:
