@@ -7,7 +7,7 @@ import time
 import uuid
 import logging
 from collections import defaultdict, deque
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
@@ -16,9 +16,14 @@ import requests
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
+from pymongo import (
+    ASCENDING,
+    DESCENDING,
+    AsyncMongoClient,
+    IndexModel,
+    ReturnDocument,
+)
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from starlette.middleware.cors import CORSMiddleware
 
@@ -39,10 +44,36 @@ except ModuleNotFoundError:  # launched from inside backend/ as `server`
 from datetime import timedelta
 from fastapi.responses import Response
 
-client = AsyncIOMotorClient(os.environ['MONGO_URL'], maxPoolSize=30, minPoolSize=0,
-                            serverSelectionTimeoutMS=3000, connectTimeoutMS=3000,
-                            socketTimeoutMS=8000, waitQueueTimeoutMS=3000)
-db = client[os.environ['DB_NAME']]
+class DatabaseProxy:
+    """Provides the active database to routers created before application startup."""
+
+    def __init__(self):
+        self._database = None
+
+    def bind(self, database):
+        if self._database is not None:
+            raise RuntimeError("MongoDB database is already bound")
+        self._database = database
+
+    def unbind(self, database):
+        if self._database is database:
+            self._database = None
+
+    def _get_database(self):
+        if self._database is None:
+            raise RuntimeError(
+                "MongoDB database is unavailable outside application lifespan"
+            )
+        return self._database
+
+    def __getattr__(self, name):
+        return getattr(self._get_database(), name)
+
+    def __getitem__(self, name):
+        return self._get_database()[name]
+
+
+db = DatabaseProxy()
 
 INDEXES: dict[str, list[IndexModel]] = {
     "leads": [
@@ -76,21 +107,44 @@ async def ensure_indexes() -> bool:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    async def prepare_indexes():
-        while not await ensure_indexes():
-            await asyncio.sleep(10)
-        app.state.indexes_ready = True
+    mongo_client = None
+    database = None
+    bound = False
 
     index_task = None
     notification_task = None
 
     app.state.indexes_ready = False
 
+    async def prepare_indexes():
+        while not await ensure_indexes():
+            await asyncio.sleep(10)
+        app.state.indexes_ready = True
+
     try:
+        mongo_client = AsyncMongoClient(
+            os.environ["MONGO_URL"],
+            maxPoolSize=30,
+            minPoolSize=0,
+            serverSelectionTimeoutMS=3000,
+            connectTimeoutMS=3000,
+            socketTimeoutMS=8000,
+            waitQueueTimeoutMS=3000,
+        )
+
+        database = mongo_client[os.environ["DB_NAME"]]
+
+        db.bind(database)
+        bound = True
+
+        await mongo_client.admin.command("ping")
+
         index_task = asyncio.create_task(prepare_indexes())
         app.state.index_task = index_task
 
-        notification_task = asyncio.create_task(notification_worker(db))
+        notification_task = asyncio.create_task(
+            notification_worker(db)
+        )
         app.state.notification_task = notification_task
 
         yield
@@ -106,11 +160,18 @@ async def lifespan(app: FastAPI):
             task.cancel()
 
         try:
-            for task in tasks:
-                with suppress(asyncio.CancelledError):
-                    await task
+            if tasks:
+                await asyncio.gather(
+                    *tasks,
+                    return_exceptions=True,
+                )
         finally:
-            client.close()
+            try:
+                if bound:
+                    db.unbind(database)
+            finally:
+                if mongo_client is not None:
+                    await mongo_client.close()
 
 
 app = FastAPI(lifespan=lifespan)

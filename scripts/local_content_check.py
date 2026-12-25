@@ -3,7 +3,7 @@ import asyncio
 from uuid import uuid4
 
 from fastapi import HTTPException
-from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo import AsyncMongoClient
 
 from backend.content import (
     SEED, PublishRequest, RestoreRequest, publish_content, restore_content, save_version,
@@ -11,7 +11,10 @@ from backend.content import (
 
 
 async def main():
-    client = AsyncIOMotorClient("mongodb://127.0.0.1:27028", serverSelectionTimeoutMS=3000)
+    client = AsyncMongoClient(
+        "mongodb://127.0.0.1:27028",
+        serverSelectionTimeoutMS=3000,
+    )
     name = "manaj_phase4_check_" + uuid4().hex
     db = client[name]
     try:
@@ -31,8 +34,10 @@ async def main():
         assert (await db.site_content.find_one({"_id": "published"}))["revision"] == published
         print("Content save conflict, publish, history and restore-to-draft passed.")
     finally:
-        await client.drop_database(name)
-        client.close()
+        try:
+            await client.drop_database(name)
+        finally:
+            await client.close()
 
 
 if __name__ == "__main__":
