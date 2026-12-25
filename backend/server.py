@@ -7,7 +7,7 @@ import time
 import uuid
 import logging
 from collections import defaultdict, deque
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
@@ -74,7 +74,46 @@ async def ensure_indexes() -> bool:
     return ready
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async def prepare_indexes():
+        while not await ensure_indexes():
+            await asyncio.sleep(10)
+        app.state.indexes_ready = True
+
+    index_task = None
+    notification_task = None
+
+    app.state.indexes_ready = False
+
+    try:
+        index_task = asyncio.create_task(prepare_indexes())
+        app.state.index_task = index_task
+
+        notification_task = asyncio.create_task(notification_worker(db))
+        app.state.notification_task = notification_task
+
+        yield
+
+    finally:
+        tasks = [
+            task
+            for task in (index_task, notification_task)
+            if task is not None
+        ]
+
+        for task in tasks:
+            task.cancel()
+
+        try:
+            for task in tasks:
+                with suppress(asyncio.CancelledError):
+                    await task
+        finally:
+            client.close()
+
+
+app = FastAPI(lifespan=lifespan)
 api_router = APIRouter(prefix="/api")
 
 # ---------- Roles (Clerk) ----------
@@ -429,24 +468,3 @@ app.add_middleware(
 )
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-
-
-@app.on_event("startup")
-async def start_index_build():
-    async def prepare_indexes():
-        while not await ensure_indexes():
-            await asyncio.sleep(10)
-        app.state.indexes_ready = True
-    app.state.indexes_ready = False
-    app.state.index_task = asyncio.create_task(prepare_indexes())
-    app.state.notification_task = asyncio.create_task(notification_worker(db))
-
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    app.state.notification_task.cancel()
-    app.state.index_task.cancel()
-    for task in (app.state.index_task, app.state.notification_task):
-        with suppress(asyncio.CancelledError):
-            await task
-    client.close()
