@@ -30,6 +30,14 @@ from starlette.middleware.cors import CORSMiddleware
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
+logging.basicConfig(level=logging.INFO)
+
+logging.info(
+    "Clerk environment check: publishable_key_present=%s, secret_key_present=%s",
+    bool(os.environ.get("CLERK_PUBLISHABLE_KEY")),
+    bool(os.environ.get("CLERK_SECRET_KEY")),
+)
+
 try:  # launched as `backend.server` (the default)
     from backend.clerk_auth import clerk_router, require_user
     from backend.notifier import notify_whatsapp
