@@ -19,7 +19,7 @@ def _ip():
 
 
 def _lead(**kw):
-    p = {"name": "TEST_Lead " + uuid.uuid4().hex[:6], "company": "TEST_Co", "email": f"test_{uuid.uuid4().hex[:6]}@example.com",
+    p = {"name": "TEST_Lead " + uuid.uuid4().hex[:6], "company": "TEST_Co", "email": f"test_{uuid.uuid4().hex[:6]}@outlook.com",
          "phone": "+91 98765 43210", "industry": "Oil & Gas", "product_interest": "Flow Regulators",
          "message": "TEST_need calibration gas", "source": "Website"}
     p.update(kw)
@@ -66,8 +66,16 @@ class TestPublicLeads:
         lid = r.json()["id"]
         doc = mongo().leads.find_one({"id": lid}, {"_id": 0})
         assert doc["email"] == p["email"] and doc["source"] == "Chatbot" and doc["status"] == "New" and doc["notes"] == []
+        assert doc["notification"]["state"] == "disabled"
 
-    @pytest.mark.parametrize("bad", [{"name": "A"}, {"email": "not-an-email"}, {"phone": "abc123!"}, {"source": "Fax"}])
+    @pytest.mark.parametrize("bad", [
+    {"name": "A"},
+    {"email": "not-an-email"},
+    {"email": "fake@example.com"},
+    {"phone": "abc123!"},
+    {"source": "Fax"},
+    {"message": "Too short"},
+    ])
     def test_validation(self, bad):
         r = post_lead(_lead(**bad))
         assert r.status_code == 422, r.text

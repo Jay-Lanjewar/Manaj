@@ -8,7 +8,7 @@ import uuid
 import logging
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import List, Literal, Optional
 
@@ -43,13 +43,18 @@ try:  # launched as `backend.server` (the default)
     from backend.notifier import notify_whatsapp
     from backend.quote_pdf import build_quote_pdf
     from backend.quote_math import calculate_totals
+    from backend.lead_security import (
+        verify_turnstile,
+    )
 except ModuleNotFoundError:  # launched from inside backend/ as `server`
     from clerk_auth import clerk_router, require_user
     from notifier import notify_whatsapp
     from quote_pdf import build_quote_pdf
     from quote_math import calculate_totals
+    from lead_security import (
+        verify_turnstile,
+    )
 
-from datetime import timedelta
 from fastapi.responses import Response
 
 class DatabaseProxy:
@@ -279,6 +284,22 @@ async def require_admin(member: dict = Depends(current_member)) -> dict:
 STATUSES = ["New", "Contacted", "Converted", "Closed"]
 PHONE_RE = re.compile(r"^[0-9+()\-\s]{7,20}$")
 
+PLACEHOLDER_EMAIL_DOMAINS = {
+    "example.com",
+    "example.org",
+    "example.net",
+    "test.com",
+    "invalid",
+    "localhost",
+}
+
+RESERVED_EMAIL_SUFFIXES = (
+    ".example",
+    ".invalid",
+    ".test",
+    ".localhost",
+    ".local",
+)
 
 class LeadCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
@@ -287,15 +308,34 @@ class LeadCreate(BaseModel):
     phone: str = Field(default="", max_length=20)
     industry: str = Field(default="", max_length=100)
     product_interest: str = Field(default="", max_length=150)
-    message: str = Field(default="", max_length=3000)
+    message: str = Field(min_length=15, max_length=3000)
     gas_mixture: str = Field(default="", max_length=2000)
     source: Literal["Website", "Chatbot"] = "Website"
     website: str = ""  # honeypot
+    turnstile_token: str = Field(default="", max_length=2048)
 
     @field_validator("name", "company", "industry", "product_interest", "message", "phone", "gas_mixture")
     @classmethod
     def strip(cls, v: str) -> str:
         return v.strip()
+
+    @field_validator("email")
+    @classmethod
+    def reject_placeholder_email(cls, value: EmailStr) -> str:
+        address = str(value).strip().lower()
+        domain = address.rsplit("@", 1)[-1]
+
+        reserved = (
+            domain in PLACEHOLDER_EMAIL_DOMAINS
+            or any(domain.endswith(suffix) for suffix in RESERVED_EMAIL_SUFFIXES)
+        )
+
+        if reserved:
+            raise ValueError(
+                "Please enter an email address that can receive messages."
+            )
+
+        return address
 
     @field_validator("phone")
     @classmethod
@@ -303,7 +343,22 @@ class LeadCreate(BaseModel):
         if v and not PHONE_RE.match(v):
             raise ValueError("Invalid phone number")
         return v
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 2:
+            raise ValueError("Name must contain at least 2 characters")
+        return value
 
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 15:
+            raise ValueError("Please provide at least 15 characters of enquiry details")
+        return value
 
 class Note(BaseModel):
     text: str
@@ -360,18 +415,47 @@ async def root():
 
 @api_router.post("/leads")
 async def create_lead(body: LeadCreate, request: Request):
+    # Silently discard submissions caught by the honeypot.
     if body.website:
-        return {"ok": True}  # silently drop bots
-    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[-1].strip()
+        return {"ok": True}
+
+    ip = (
+        request.headers.get("x-forwarded-for")
+        or (request.client.host if request.client else "")
+    ).split(",")[-1].strip()
+
     if _rate_limited(ip):
-        raise HTTPException(status_code=429, detail="Too many enquiries. Please try again later.")
-    lead = Lead(id=str(uuid.uuid4()), created_at=datetime.now(timezone.utc).isoformat(),
-                **body.model_dump(exclude={"website"}))
-    record = {**lead.model_dump(), "notification": notification_record(lead.email)}
+        raise HTTPException(
+            status_code=429,
+            detail="Too many enquiries. Please try again later.",
+        )
+
+    # Enforce Turnstile only when explicitly configured as required.
+    await verify_turnstile(body.turnstile_token)
+
+    lead = Lead(
+        id=str(uuid.uuid4()),
+        created_at=datetime.now(timezone.utc).isoformat(),
+        **body.model_dump(
+            exclude={"website", "turnstile_token"}
+        ),
+    )
+
+    record = {
+        **lead.model_dump(),
+        "notification": notification_record(lead.email),
+    }
+
     await db.leads.insert_one(record)
-    task = asyncio.create_task(notify_whatsapp(lead.model_dump()))
+
+    # Notify the owner asynchronously. Notification failures
+    # must never prevent an enquiry from being saved.
+    task = asyncio.create_task(
+        notify_whatsapp(lead.model_dump())
+    )
     _bg_tasks.add(task)
     task.add_done_callback(_bg_tasks.discard)
+
     return {"ok": True, "id": lead.id}
 
 

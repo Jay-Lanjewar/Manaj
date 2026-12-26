@@ -4,6 +4,8 @@ import { INDUSTRIES } from "@/data/site";
 import { useSiteContent } from "@/components/site/SiteContentProvider";
 import { submitLead, errMsg } from "@/lib/api";
 import { MIX_ASK, mixReply } from "@/components/site/chatMix";
+import { isPlaceholderEmail } from "@/lib/leadValidation";
+import { Turnstile } from "@/components/site/Turnstile";
 
 const MENU = ["View CERGAZ products", "About Manaj", "What is CERGAZ?", "Request a quote"];
 const ABOUT = "Manaj Advanced Materials LLP is a specialty gas and gas-handling solutions company founded by highly experienced industry professionals. We combine in-house manufacturing with established manufacturing partnerships to deliver application-specific solutions.";
@@ -22,10 +24,28 @@ const MSG = STEPS.length - 1;
 const wantsMix = (p, gasProducts) => !p || gasProducts.includes(p) || p === "Other / Not sure";
 
 const validate = (key, v) => {
-  if (key === "name" && v.length < 2) return "Please enter your name.";
-  if (key === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return "That email doesn't look right. Please try again.";
-  if (key === "phone" && v && !/^[0-9+()\-\s]{7,20}$/.test(v)) return "Please enter a valid phone number, or '-' to skip.";
-  if (key === "message" && v.length < 5) return "Please share a little more detail.";
+  if (key === "name" && v.trim().length < 2) {
+    return "Please enter your name.";
+  }
+
+  if (key === "email") {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+      return "That email doesn't look right. Please try again.";
+    }
+
+    if (isPlaceholderEmail(v)) {
+      return "Please enter an email address that can receive messages.";
+    }
+  }
+
+  if (key === "phone" && v && !/^[0-9+()\-\s]{7,20}$/.test(v)) {
+    return "Please enter a valid phone number, or '-' to skip.";
+  }
+
+  if (key === "message" && v.trim().length < 15) {
+    return "Please share at least 15 characters about your requirement.";
+  }
+
   return null;
 };
 
@@ -49,6 +69,8 @@ export const Chatbot = () => {
   const [mix, setMix] = useState(null);
   const [input, setInput] = useState("");
   const endRef = useRef(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, open]);
 
   const bot = (text, opts = []) => { setMsgs((m) => [...m, { from: "bot", text }]); setOptions(opts); };
@@ -56,6 +78,10 @@ export const Chatbot = () => {
   const startLead = (product = "") => {
     setLead({ product_interest: product });
     setMix(null);
+
+    setTurnstileToken("");
+    setCaptchaResetKey((k) => k + 1);
+
     setStep(0);
     bot(`Great${product ? ` — I'll note your interest in ${product}` : ""}. ${STEPS[0].ask}`);
   };
@@ -78,12 +104,40 @@ export const Chatbot = () => {
     bot("Submitting your enquiry…");
     try {
       const { mixAsked, ...payload } = data;
-      await submitLead({ ...payload, source: "Chatbot" });
+
+      if (
+        process.env.REACT_APP_TURNSTILE_SITE_KEY &&
+        !turnstileToken
+      ) {
+        setStep(MSG);
+        return bot(
+          "Please complete the bot verification, then send your requirement again to submit your enquiry."
+        );
+      }
+
+      await submitLead({
+        ...payload,
+        source: "Chatbot",
+        turnstile_token: turnstileToken,
+      });
+
+      setTurnstileToken("");
+      setCaptchaResetKey((k) => k + 1);
+
       setStep(-1);
-      bot(`Thank you, ${data.name}! Your enquiry has been submitted successfully. The Manaj team will contact you at ${data.email} shortly.`, ["Main menu"]);
+
+      bot(
+        `Thank you, ${data.name}! Your enquiry has been submitted successfully and received by our team. We will get in touch with you.`,
+        ["Main menu"]
+      );
     } catch (e) {
+      setTurnstileToken("");
+      setCaptchaResetKey((k) => k + 1);
       setStep(-1);
-      bot(`Sorry, we couldn't submit: ${errMsg(e)}`, ["Request a quote", "Main menu"]);
+      bot(`Sorry, we couldn't submit: ${errMsg(e)}`, [
+        "Request a quote",
+        "Main menu"
+      ]);
     }
   };
 
@@ -146,6 +200,14 @@ export const Chatbot = () => {
                 {options.map((o) => (
                   <button key={o} onClick={() => handle(o)} className="text-xs border border-[var(--navy)] text-[var(--navy)] px-2.5 py-1.5 hover:bg-[var(--navy)] hover:text-white transition-colors" data-testid="chat-option">{o}</button>
                 ))}
+              </div>
+            )}
+            {step === MSG && (
+              <div className="pt-2">
+                <Turnstile
+                  onToken={setTurnstileToken}
+                  resetKey={captchaResetKey}
+                />
               </div>
             )}
             <div ref={endRef} />
